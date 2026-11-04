@@ -211,22 +211,20 @@ if Code.ensure_loaded?(Ash) and Code.ensure_loaded?(AshPhoenix.Form) do
 
     @impl Pax.Adapter
     def object_name(%{resource: resource}, object) do
-      case Enum.find([:name, :title, :label], &Ash.Resource.Info.attribute(resource, &1)) do
-        nil -> default_object_name(resource, object)
-        field -> Map.get(object, field) || default_object_name(resource, object)
-      end
-    end
-
-    defp default_object_name(resource, object) do
       name = Pax.Util.Introspection.name_from_struct(resource)
 
       case Ash.Resource.Info.primary_key(resource) do
+        # If there is only one primary key, just append the value of it to the end of the name, e.g. "User 123"
         [primary_key] ->
-          "#{name} #{Map.get(object, primary_key)}"
+          value = Map.get(object, primary_key)
+          "#{name} #{value}"
 
+        # If there are multiple primary keys, append the names and values of each to the name, e.g. "User id:123 org:456"
         primary_keys ->
           for primary_key <- primary_keys, reduce: name do
-            name -> "#{name} #{primary_key}:#{Map.get(object, primary_key)}"
+            name ->
+              value = Map.get(object, primary_key)
+              "#{name} #{primary_key}:#{value}"
           end
       end
     end

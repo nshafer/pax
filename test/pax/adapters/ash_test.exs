@@ -149,12 +149,8 @@ defmodule Pax.Adapters.AshTest do
   end
 
   describe "object_name/2" do
-    test "uses the first of name, title or label the resource has" do
-      assert Adapter.object_name(@opts, %{id: 1, name: "Dune"}) == "Dune"
-    end
-
-    test "falls back to the name and primary key" do
-      assert Adapter.object_name(@opts, %{id: 1, name: nil}) == "Album 1"
+    test "is the resource name and the primary key" do
+      assert Adapter.object_name(@opts, %{id: 1, name: "Dune"}) == "Album 1"
     end
 
     test "names every key of a composite primary key" do
