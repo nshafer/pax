@@ -1,4 +1,4 @@
-defmodule SandboxWeb.Admin.AshLabelResource do
+defmodule SandboxWeb.Admin.Ash.LabelResource do
   @moduledoc """
   The same labels as `SandboxWeb.Admin.LabelResource`, through `Pax.Adapters.Ash` instead.
 

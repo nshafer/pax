@@ -1,4 +1,4 @@
-defmodule SandboxWeb.Admin.AshArtistResource do
+defmodule SandboxWeb.Admin.Ash.ArtistResource do
   @moduledoc """
   The same artists as `SandboxWeb.Admin.ArtistResource`, through `Pax.Adapters.Ash` instead.
 

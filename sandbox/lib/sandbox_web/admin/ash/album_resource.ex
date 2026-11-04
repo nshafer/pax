@@ -1,4 +1,4 @@
-defmodule SandboxWeb.Admin.AshAlbumResource do
+defmodule SandboxWeb.Admin.Ash.AlbumResource do
   @moduledoc """
   The same albums as `SandboxWeb.Admin.AlbumResource`, through `Pax.Adapters.Ash` instead.
 
