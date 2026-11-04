@@ -34,14 +34,14 @@ defmodule PaxTest.InterfaceLive do
 
   def change_object(object, socket), do: Owner.call(:change_object, [object, socket], :not_implemented)
 
-  def validate_object(object, form_data, params, socket),
-    do: Owner.call(:validate_object, [object, form_data, params, socket], :not_implemented)
+  def validate_object(object, change_data, params, socket),
+    do: Owner.call(:validate_object, [object, change_data, params, socket], :not_implemented)
 
-  def create_object(object, form_data, params, socket),
-    do: Owner.call(:create_object, [object, form_data, params, socket], :not_implemented)
+  def create_object(object, change_data, params, socket),
+    do: Owner.call(:create_object, [object, change_data, params, socket], :not_implemented)
 
-  def update_object(object, form_data, params, socket),
-    do: Owner.call(:update_object, [object, form_data, params, socket], :not_implemented)
+  def update_object(object, change_data, params, socket),
+    do: Owner.call(:update_object, [object, change_data, params, socket], :not_implemented)
 
   def handle_params(params, uri, socket) do
     Owner.notify({:user_handle_params, params, uri})

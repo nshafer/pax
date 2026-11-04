@@ -200,18 +200,18 @@ defmodule Pax.Admin.Resource.Live do
     resource.mod.change_object(object, socket)
   end
 
-  def validate_object(object, form_data, params, socket) do
+  def validate_object(object, change_data, params, socket) do
     %{resource: resource} = socket.assigns.pax_admin
-    resource.mod.validate_object(object, form_data, params, socket)
+    resource.mod.validate_object(object, change_data, params, socket)
   end
 
-  def create_object(object, form_data, params, socket) do
+  def create_object(object, change_data, params, socket) do
     %{resource: resource} = socket.assigns.pax_admin
-    resource.mod.create_object(object, form_data, params, socket)
+    resource.mod.create_object(object, change_data, params, socket)
   end
 
-  def update_object(object, form_data, params, socket) do
+  def update_object(object, change_data, params, socket) do
     %{resource: resource} = socket.assigns.pax_admin
-    resource.mod.update_object(object, form_data, params, socket)
+    resource.mod.update_object(object, change_data, params, socket)
   end
 end

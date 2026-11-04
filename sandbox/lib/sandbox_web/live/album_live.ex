@@ -36,15 +36,15 @@ defmodule SandboxWeb.AlbumLive do
     Library.change_album(object)
   end
 
-  def validate_object(object, _form_data, params, _socket) do
+  def validate_object(object, _change_data, params, _socket) do
     Library.change_album(object, params) |> Map.put(:action, :validate)
   end
 
-  def create_object(_object, _form_data, params, _socket) do
+  def create_object(_object, _change_data, params, _socket) do
     Library.create_album(params)
   end
 
-  def update_object(object, _form_data, params, _socket) do
+  def update_object(object, _change_data, params, _socket) do
     Library.update_album(object, params)
   end
 

@@ -19,6 +19,10 @@ if Code.ensure_loaded?(Ecto.Changeset) do
           {Pax.Adapters.EctoSchema, repo: MyApp.Repo, schema: MyApp.MySchema}
         end
 
+    This module is only compiled when `:ecto` is available, so an application without it is unaffected. Both `:ecto`
+    and `:phoenix_ecto` are optional dependencies of Pax. If you later add Ecto to your project you must recompile Pax
+    with `mix deps.compile --force pax`.
+
     ## Options
 
     #{NimbleOptions.docs(@opts_schema)}
@@ -258,26 +262,25 @@ if Code.ensure_loaded?(Ecto.Changeset) do
       cast_fields(object, %{}, socket)
     end
 
-    # An Ecto.Changeset is a pure function of its data, params and cast list, so the form data Pax hands back is
-    # ignored and the changeset is rebuilt from the object every time. That is not just simpler, it is required:
-    # casting onto an existing changeset accumulates its errors, so they would never clear, and Repo.insert/2
-    # refuses a changeset already marked with action: :validate.
+    # An Ecto.Changeset is a pure function of its data, params and cast list, so the change data Pax hands back is
+    # ignored and the changeset is rebuilt from the object every time. This is simpler and prevents accumulation
+    # of errors from the existing changeset, and also makes sure there is no `:validate` action set already.
     @impl Pax.Adapter
-    def validate_object(_opts, object, _form_data, params, socket) do
+    def validate_object(_opts, object, _change_data, params, socket) do
       object
       |> cast_fields(params, socket)
       |> Map.put(:action, :validate)
     end
 
     @impl Pax.Adapter
-    def create_object(%{repo: repo}, object, _form_data, params, socket) do
+    def create_object(%{repo: repo}, object, _change_data, params, socket) do
       object
       |> cast_fields(params, socket)
       |> repo.insert()
     end
 
     @impl Pax.Adapter
-    def update_object(%{repo: repo}, object, _form_data, params, socket) do
+    def update_object(%{repo: repo}, object, _change_data, params, socket) do
       object
       |> cast_fields(params, socket)
       |> repo.update()
@@ -285,12 +288,12 @@ if Code.ensure_loaded?(Ecto.Changeset) do
 
     defp cast_fields(object, params, socket) do
       %{fields: fields} = socket.assigns.pax
-      mutable_fields = Pax.Field.mutable_fields(fields)
-      mutable_field_names = Enum.map(mutable_fields, fn %Pax.Field{name: name} -> name end)
+      mutable_field_names = Pax.Field.mutable_field_names(fields)
+      required_field_names = Pax.Field.required_field_names(fields)
 
       object
       |> Ecto.Changeset.cast(params, mutable_field_names)
-      |> Ecto.Changeset.validate_required(Pax.Field.required_field_names(mutable_fields))
+      |> Ecto.Changeset.validate_required(required_field_names)
     end
   end
 end

@@ -381,20 +381,40 @@ defmodule Pax.Field do
     Map.get(opts, :required, true)
   end
 
+  @doc """
+  Returns the list of fields that are mutable (not immutable).
+  """
   def mutable_fields(fields) do
     Enum.reject(fields, &immutable?/1)
   end
 
   @doc """
-  The names of the fields a form must require: the mutable fields that are not `required: false`.
+  Returns the list of field names (atoms) that are mutable (not immutable).
+  """
+  def mutable_field_names(fields) do
+    fields
+    |> mutable_fields()
+    |> map_field_names()
+  end
 
-  Pax owns which fields a form requires, because that is field metadata. Enforcing it is the data layer's job,
-  so an adapter feeds this list to whatever its form type uses, such as `Ecto.Changeset.validate_required/2`.
+  @doc """
+  Returns the list of fields that are required (not immutable and `required: true`).
+  """
+  def required_fields(fields) do
+    Enum.filter(fields, fn field -> not immutable?(field) and required?(field) end)
+  end
+
+  @doc """
+  Returns the list of names (atoms) of the fields that are required (not immutable and `required: true`).
   """
   def required_field_names(fields) do
     fields
-    |> Enum.filter(fn field -> not immutable?(field) and required?(field) end)
-    |> Enum.map(fn %Field{name: name} -> name end)
+    |> required_fields()
+    |> map_field_names()
+  end
+
+  defp map_field_names(fields) do
+    Enum.map(fields, fn %Field{name: name} -> name end)
   end
 
   def label_for(%Field{name: name}, nil), do: name

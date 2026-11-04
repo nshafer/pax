@@ -141,11 +141,11 @@ defmodule PaxTest.Admin.AuthorResource do
   # The shape a callback module with no adapter wants: one changeset function behind all three write callbacks.
   def change_object(author, _socket), do: Author.changeset(author, %{})
 
-  def validate_object(author, _form_data, params, _socket) do
+  def validate_object(author, _change_data, params, _socket) do
     Author.changeset(author, params) |> Map.put(:action, :validate)
   end
 
-  def create_object(author, _form_data, params, _socket) do
+  def create_object(author, _change_data, params, _socket) do
     with {:ok, author} <- Author.changeset(author, params) |> Ecto.Changeset.apply_action(:insert) do
       author = %{author | id: 99}
       Owner.notify({:author_resource, :created, author})
@@ -153,7 +153,7 @@ defmodule PaxTest.Admin.AuthorResource do
     end
   end
 
-  def update_object(author, _form_data, params, _socket) do
+  def update_object(author, _change_data, params, _socket) do
     with {:ok, author} <- Author.changeset(author, params) |> Ecto.Changeset.apply_action(:update) do
       Owner.notify({:author_resource, :updated, author})
       {:ok, author}

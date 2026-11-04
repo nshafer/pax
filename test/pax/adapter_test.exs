@@ -22,9 +22,12 @@ defmodule Pax.AdapterTest do
     def object_ids(%{opts: opts}, object), do: Keyword.get(opts, :object_ids, fn _ -> nil end).(object)
     def object_name(_opts, object), do: "Thing #{object.id}"
     def change_object(_opts, object, socket), do: {:change, object, socket}
-    def validate_object(_opts, object, form_data, params, socket), do: {:validate, object, form_data, params, socket}
-    def create_object(_opts, object, form_data, params, socket), do: {:create, object, form_data, params, socket}
-    def update_object(_opts, object, form_data, params, socket), do: {:update, object, form_data, params, socket}
+
+    def validate_object(_opts, object, change_data, params, socket),
+      do: {:validate, object, change_data, params, socket}
+
+    def create_object(_opts, object, change_data, params, socket), do: {:create, object, change_data, params, socket}
+    def update_object(_opts, object, change_data, params, socket), do: {:update, object, change_data, params, socket}
   end
 
   defp adapter(opts \\ []), do: Adapter.init(FakeAdapter, :callback, opts)
@@ -353,7 +356,7 @@ defmodule Pax.Adapters.EctoSchemaTest do
       assert EctoSchema.validate_object(@opts, %Book{}, nil, %{}, socket).action == :validate
     end
 
-    test "the form data it is handed is ignored, so errors do not accumulate" do
+    test "the change data it is handed is ignored, so errors do not accumulate" do
       socket = socket_with_fields()
       invalid = EctoSchema.validate_object(@opts, %Book{}, nil, %{"title" => ""}, socket)
       assert invalid.errors != []

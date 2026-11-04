@@ -36,17 +36,17 @@ defmodule Pax.Interface.DetailTest do
             @author
           end,
           change_object: fn object, _socket -> Author.changeset(object, %{}) end,
-          validate_object: fn object, _form_data, params, _socket ->
+          validate_object: fn object, _change_data, params, _socket ->
             Author.changeset(object, params) |> Map.put(:action, :validate)
           end,
-          create_object: fn object, form_data, params, _socket ->
-            Owner.notify({:create_object, object, form_data, params})
+          create_object: fn object, change_data, params, _socket ->
+            Owner.notify({:create_object, object, change_data, params})
 
             with {:ok, author} <- Author.changeset(object, params) |> Ecto.Changeset.apply_action(:insert),
                  do: {:ok, %{author | id: 2}}
           end,
-          update_object: fn object, form_data, params, _socket ->
-            Owner.notify({:update_object, object, form_data, params})
+          update_object: fn object, change_data, params, _socket ->
+            Owner.notify({:update_object, object, change_data, params})
             Author.changeset(object, params) |> Ecto.Changeset.apply_action(:update)
           end
         ],
@@ -217,13 +217,17 @@ defmodule Pax.Interface.DetailTest do
       adapter = Keyword.get(opts, :adapter)
       config = Pax.Config.validate!(Pax.Interface.Init.init_config_spec(adapter, []), Keyword.get(opts, :config, []))
 
+      change_data = Author.changeset(%Author{id: 1, name: "Ursula"}, %{})
+
       pax = %Pax.Interface{
         module: PaxTest.InterfaceLive,
         adapter: adapter,
         config: config,
         action: action,
         object: %Author{id: 1, name: "Ursula"},
-        form_data: Author.changeset(%Author{id: 1, name: "Ursula"}, %{}),
+        change_data: change_data,
+        # handle_params/3 always leaves both of these set together, and the events read the form's name.
+        form: Phoenix.Component.to_form(change_data, as: Keyword.get(opts, :form_name, :detail)),
         fields: [Pax.Field.init(nil, {:name, :string})]
       }
 
@@ -232,6 +236,23 @@ defmodule Pax.Interface.DetailTest do
 
     defp save(socket), do: Detail.handle_event("pax_save", %{"detail" => %{"name" => "Changed"}}, socket)
     defp validate(socket), do: Detail.handle_event("pax_validate", %{"detail" => %{"name" => ""}}, socket)
+
+    test "the params are found under the form's own name, not one Pax hardcoded" do
+      interface(validate_object: fn object, _, params, _ -> Author.changeset(object, params) end)
+
+      # A data layer may name its own form, so the name here is deliberately not the one Pax asks for.
+      socket = socket(:edit, form_name: :custom)
+
+      assert {:halt, socket} = Detail.handle_event("pax_validate", %{"custom" => %{"name" => "Changed"}}, socket)
+      assert socket.assigns.pax.form.source.changes == %{name: "Changed"}
+    end
+
+    test "events whose params are under some other name are left alone" do
+      socket = socket(:edit)
+
+      assert Detail.handle_event("pax_validate", %{"other" => %{"name" => ""}}, socket) == {:cont, socket}
+      assert Detail.handle_event("pax_save", %{"other" => %{"name" => ""}}, socket) == {:cont, socket}
+    end
 
     test "raise without validate_object/4 or an adapter" do
       assert_raise RuntimeError,
@@ -272,7 +293,7 @@ defmodule Pax.Interface.DetailTest do
 
       assert {:halt, socket} = save(socket(:edit, adapter: adapter))
       assert socket.assigns.pax.form.source == changeset
-      assert socket.assigns.pax.form_data == changeset
+      assert socket.assigns.pax.change_data == changeset
       assert socket.redirected == nil
     end
 
@@ -287,16 +308,16 @@ defmodule Pax.Interface.DetailTest do
                    end
 
       assert_raise RuntimeError,
-                   "PaxTest.FakeAdapter.create_object/5 must return {:ok, object} or {:error, form_data}, got: :ok",
+                   "PaxTest.FakeAdapter.create_object/5 must return {:ok, object} or {:error, change_data}, got: :ok",
                    fn -> save(socket(:new, adapter: adapter.(%{create_object: :ok}))) end
 
       assert_raise RuntimeError,
-                   "PaxTest.FakeAdapter.update_object/5 must return {:ok, object} or {:error, form_data}, " <>
+                   "PaxTest.FakeAdapter.update_object/5 must return {:ok, object} or {:error, change_data}, " <>
                      "got: {:ok, nil}",
                    fn -> save(socket(:edit, adapter: adapter.(%{update_object: {:ok, nil}}))) end
 
       assert_raise RuntimeError,
-                   "PaxTest.FakeAdapter.update_object/5 must return {:ok, object} or {:error, form_data}, " <>
+                   "PaxTest.FakeAdapter.update_object/5 must return {:ok, object} or {:error, change_data}, " <>
                      "got: {:error, :nope}",
                    fn -> save(socket(:edit, adapter: adapter.(%{update_object: {:error, :nope}}))) end
     end
@@ -321,12 +342,12 @@ defmodule Pax.Interface.DetailTest do
         update_object: fn _, _, _, _ -> {:ok, "not a map"} end
       )
 
-      assert_raise RuntimeError, "create_object/4 must return {:ok, object} or {:error, form_data}, got: :ok", fn ->
+      assert_raise RuntimeError, "create_object/4 must return {:ok, object} or {:error, change_data}, got: :ok", fn ->
         save(socket(:new))
       end
 
       assert_raise RuntimeError,
-                   ~r/update_object\/4 must return {:ok, object} or {:error, form_data}, got: {:ok, "not a map"}/,
+                   ~r/update_object\/4 must return {:ok, object} or {:error, change_data}, got: {:ok, "not a map"}/,
                    fn ->
                      save(socket(:edit))
                    end

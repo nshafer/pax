@@ -287,7 +287,9 @@ defmodule Pax.Interface.LiveTest do
       socket = socket(:index)
 
       assert Pax.Interface.Index.handle_event("event", %{}, socket) == {:cont, socket}
-      assert Pax.Interface.Detail.handle_event("pax_validate", %{"not_detail" => %{}}, socket) == {:cont, socket}
+
+      # Well-formed params, but an index page has no form to apply them to.
+      assert Pax.Interface.Detail.handle_event("pax_validate", %{"detail" => %{}}, socket) == {:cont, socket}
       assert Pax.Interface.Detail.after_render(socket) == socket
     end
 

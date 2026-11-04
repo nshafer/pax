@@ -3,7 +3,7 @@ defmodule Pax.Admin.Assets do
 
   # Include JS from the currently installed versions of the phoenix packages, preferring minified versions
   # if available This ensures that the JS included in the Pax Admin assets matches the versions used in
-  # the host dependencies
+  # the application's own dependencies
   @phx_js_paths (for app <- [:phoenix, :phoenix_html, :phoenix_live_view] do
                    app_dir = Application.app_dir(app)
                    min_path = Path.join([app_dir, "priv", "static", "#{app}.min.js"])

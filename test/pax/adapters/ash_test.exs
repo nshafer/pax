@@ -266,15 +266,16 @@ defmodule Pax.Adapters.AshTest do
 
       assert %AshPhoenix.Form{type: :create, resource: Album} = form
 
-      # AshPhoenix.Form ignores the :as given to to_form/2, so the adapter must name the form itself.
-      assert Phoenix.Component.to_form(form, as: Pax.Adapter.form_name()).name == "detail"
+      # AshPhoenix.Form names its own form and ignores the :as given to to_form/2. The adapter does not have to
+      # care what Pax asked for, because the Detail interface reads the name back off whatever it rendered.
+      assert Phoenix.Component.to_form(form, as: :detail).name == "form"
     end
 
     test "builds an update form for an existing object" do
       socket = socket(fields: @fields)
       album = album!(%{name: "Dune"})
 
-      assert %AshPhoenix.Form{type: :update, name: "detail"} = Adapter.change_object(@opts, album, socket)
+      assert %AshPhoenix.Form{type: :update, name: "form"} = Adapter.change_object(@opts, album, socket)
     end
 
     test "uses configured create and update actions" do

@@ -8,13 +8,13 @@ defmodule Pax.Adapter do
         {Pax.Adapters.EctoSchema, repo: MyApp.Repo, schema: MyApp.MySchema}
       end
 
-  Pax calls the callback module first for every data operation, and falls back to the adapter when the module
-  returns `:not_implemented`. With neither, it raises.
+  Pax calls the callback module first for every data operation, and falls back to the adapter when the module returns
+  `:not_implemented`. It raises if neither are available.
 
-  ## The socket, and what is on it
+  ## The socket and pax assigns
 
-  Every data callback receives the socket as its last argument. `socket.assigns.pax` is a `%Pax.Interface{}`, so
-  an adapter can read anything the interface has already worked out for this request, including:
+  Every data callback receives the socket as its last argument. `socket.assigns.pax` is a `%Pax.Interface{}`, so an
+  adapter can read anything the interface has already worked out for this request, including:
 
     * `fields` - the `Pax.Field` structs for the current action, which is how an adapter knows what to cast
     * `object` - the object being shown or edited
@@ -24,14 +24,13 @@ defmodule Pax.Adapter do
 
   See `Pax.Interface` for the full list. Because these are read per call, they are always current.
 
-  ## Per-call values from the host
+  ## Per-call values from the developer
 
-  An adapter that needs a value only the host can supply - an actor to authorize with, a tenant to scope to, a
-  `Phoenix.LiveView` scope - declares the key in its own `c:config_spec/1` and resolves it per call:
+  An adapter that needs a value only the developer can supply such as an actor to authorize with or a phoenix scope must
+  declare the key in its own `c:config_spec/1` and resolve it per call:
 
       def config_spec(_opts) do
-        # The function form must come first: `:any` matches a function too, so it would win and the function
-        # would be stored as a literal instead of being called with the socket.
+        # Function form must come first: `:any` matches a function too
         %{actor: [{:function, 1, :any}, :any]}
       end
 
@@ -40,23 +39,25 @@ defmodule Pax.Adapter do
         Pax.Config.get(config, [:adapter, :actor], [socket], nil)
       end
 
-  The host then writes it once, as a literal or as a function of the socket:
+  The developer then provides it as a literal or as a function of the socket:
 
       def pax_config(_socket) do
-        [adapter: [actor: & &1.assigns.current_user]]
+        [
+          adapter: [actor: & &1.assigns.current_user]
+        ]
       end
 
-  Resolve such values per call, **not** in `c:merge_config/3`. That runs once while the interface is built, so a
-  value captured there freezes at mount - which is wrong for anything that can change inside one socket, such as
-  a current user re-read on resume or an operator switching tenant. Use `c:merge_config/3` only for configuration
-  of the resource itself, such as the repo and schema in `Pax.Adapters.EctoSchema`.
+  For options such as actor that should be validated on every interaction with the interface, make sure you fetch it
+  with the current socket on every call, rather than capturing it once with `c:merge_config/3`, since that runs only
+  once at mount/handle_params time and may not reflect changes in the socket thereafter, such as the actor losing
+  privileges while they have the interface open.
 
   ## Options versus config
 
-  The `opts` given in `{MyAdapter, opts}` are fixed when the adapter is initialized, and Pax passes them to
-  `c:init/2` unchanged - validating them is the adapter's own business, which every built-in adapter does with
-  `Pax.Options.validate!/3`. Configuration that must be resolved per socket goes through `Pax.Config` instead,
-  under the `:adapter` key, as above.
+  The `opts` given in `{MyAdapter, opts}` are fixed when the adapter is initialized, and Pax passes them to `c:init/2`
+  unchanged - validating them is the adapter's own business, which every built-in adapter does with
+  `Pax.Options.validate!/3`. Configuration that must be resolved per socket goes through `Pax.Config` instead, under the
+  `:adapter` key, as above.
   """
 
   alias Pax.Interface
@@ -86,14 +87,6 @@ defmodule Pax.Adapter do
 
   @typedoc "Unsigned params from a Phoenix.LiveView handle_params/3"
   @type unsigned_params :: Phoenix.LiveView.unsigned_params()
-
-  @typedoc """
-  A data-layer-owned value that a form is built from, which must implement `Phoenix.HTML.FormData`.
-
-  Pax treats it as opaque: it builds a form from it, keeps it in `@pax.form_data`, and hands it back to the
-  adapter. `Pax.Adapters.EctoSchema` uses an `Ecto.Changeset`; an Ash adapter uses an `AshPhoenix.Form`.
-  """
-  @type form_data :: term()
 
   @doc """
   The adapter initialization function, must return a map of initialized adapter state.
@@ -133,35 +126,37 @@ defmodule Pax.Adapter do
   @callback object_name(opts(), Interface.object()) :: String.t() | nil
 
   @doc """
-  Builds the form data for a new or edit page, for the given object.
+  Builds the pending change for a new or edit page, for the given object, with nothing applied to it yet.
 
-  Pax keeps the returned value in `@pax.form_data` and hands it back to `c:validate_object/5`,
-  `c:create_object/5` and `c:update_object/5`, so a stateful form type survives a whole edit. It must be named
-  with `form_name/0`, or the events Pax sends will not match it.
+  This value will be passed to `c:validate_object/5`, `c:create_object/5` and `c:update_object/5`, so change data that
+  carries state survives a whole edit sequence.
   """
-  @callback change_object(opts(), Interface.object(), socket()) :: form_data()
+  @callback change_object(opts(), Interface.object(), socket()) :: Interface.change_data()
 
   @doc """
-  Applies the submitted params to the form data, for rendering with any resulting errors.
+  Applies the submitted params to the pending change, so the page can show any resulting errors.
 
-  This is where a data layer marks its form as validated, if it needs to. An adapter whose form data carries
-  state should apply the params to the value it was handed; one whose form data is a pure function of its inputs,
-  such as an `Ecto.Changeset`, should ignore it and rebuild from `object`.
+  An adapter may ignore the given change_data or mutate it and return it, and the updated value will be passed to
+  subsequent calls of this function as well as the `c:create_object/5` and `c:update_object/5` once edits are complete.
   """
-  @callback validate_object(opts(), Interface.object(), form_data(), unsigned_params(), socket()) :: form_data()
+  @callback validate_object(opts(), Interface.object(), Interface.change_data(), unsigned_params(), socket()) ::
+              Interface.change_data()
 
   @doc """
   Persists a new object from the submitted params.
 
-  The form data is the value Pax is holding, which may carry state from an earlier validate or a failed submit.
-  Rebuild from `object` rather than mutating it unless the data layer requires otherwise.
+  The change data may hold state or validation errors from a previous `c:validate_object/5` call.
   """
-  @callback create_object(opts(), Interface.object(), form_data(), unsigned_params(), socket()) ::
-              {:ok, Interface.object()} | {:error, form_data()}
+  @callback create_object(opts(), Interface.object(), Interface.change_data(), unsigned_params(), socket()) ::
+              {:ok, Interface.object()} | {:error, Interface.change_data()}
 
-  @doc "Persists changes to an existing object from the submitted params. See `c:create_object/5`."
-  @callback update_object(opts(), Interface.object(), form_data(), unsigned_params(), socket()) ::
-              {:ok, Interface.object()} | {:error, form_data()}
+  @doc """
+  Persists changes to an existing object from the submitted params.
+
+  The change data may hold state or validation errors from a previous `c:validate_object/5` call.
+  """
+  @callback update_object(opts(), Interface.object(), Interface.change_data(), unsigned_params(), socket()) ::
+              {:ok, Interface.object()} | {:error, Interface.change_data()}
 
   @spec init(module(), opts :: []) :: t()
   def init(adapter_module, callback_module, opts \\ []) do
@@ -251,30 +246,27 @@ defmodule Pax.Adapter do
     adapter.module.object_name(adapter.opts, object)
   end
 
-  @doc "The name Pax builds detail forms under, which form data must use so that form events match."
-  @spec form_name() :: atom()
-  def form_name(), do: :detail
-
-  @spec change_object(t(), Interface.object(), socket()) :: form_data()
+  @spec change_object(t(), Interface.object(), socket()) :: Interface.change_data()
   def change_object(%Pax.Adapter{} = adapter, object, socket) do
     adapter.module.change_object(adapter.opts, object, socket)
   end
 
-  @spec validate_object(t(), Interface.object(), form_data(), unsigned_params(), socket()) :: form_data()
-  def validate_object(%Pax.Adapter{} = adapter, object, form_data, params, socket) do
-    adapter.module.validate_object(adapter.opts, object, form_data, params, socket)
+  @spec validate_object(t(), Interface.object(), Interface.change_data(), unsigned_params(), socket()) ::
+          Interface.change_data()
+  def validate_object(%Pax.Adapter{} = adapter, object, change_data, params, socket) do
+    adapter.module.validate_object(adapter.opts, object, change_data, params, socket)
   end
 
-  @spec create_object(t(), Interface.object(), form_data(), unsigned_params(), socket()) ::
-          {:ok, Interface.object()} | {:error, form_data()}
-  def create_object(%Pax.Adapter{} = adapter, object, form_data, params, socket) do
-    adapter.module.create_object(adapter.opts, object, form_data, params, socket)
+  @spec create_object(t(), Interface.object(), Interface.change_data(), unsigned_params(), socket()) ::
+          {:ok, Interface.object()} | {:error, Interface.change_data()}
+  def create_object(%Pax.Adapter{} = adapter, object, change_data, params, socket) do
+    adapter.module.create_object(adapter.opts, object, change_data, params, socket)
   end
 
-  @spec update_object(t(), Interface.object(), form_data(), unsigned_params(), socket()) ::
-          {:ok, Interface.object()} | {:error, form_data()}
-  def update_object(%Pax.Adapter{} = adapter, object, form_data, params, socket) do
-    adapter.module.update_object(adapter.opts, object, form_data, params, socket)
+  @spec update_object(t(), Interface.object(), Interface.change_data(), unsigned_params(), socket()) ::
+          {:ok, Interface.object()} | {:error, Interface.change_data()}
+  def update_object(%Pax.Adapter{} = adapter, object, change_data, params, socket) do
+    adapter.module.update_object(adapter.opts, object, change_data, params, socket)
   end
 
   defp default_object_ids(adapter, object) do

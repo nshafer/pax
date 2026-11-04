@@ -61,18 +61,18 @@ defmodule PaxTest.FakeAdapter do
     result(opts, :change_object, fn -> cast(object, %{}, socket) end)
   end
 
-  def validate_object(opts, object, form_data, params, socket) do
-    Owner.notify({__MODULE__, :validate_object, object, form_data, params})
+  def validate_object(opts, object, change_data, params, socket) do
+    Owner.notify({__MODULE__, :validate_object, object, change_data, params})
     result(opts, :validate_object, fn -> cast(object, params, socket) |> Map.put(:action, :validate) end)
   end
 
-  def create_object(opts, object, form_data, params, socket) do
-    Owner.notify({__MODULE__, :create_object, object, form_data, params})
+  def create_object(opts, object, change_data, params, socket) do
+    Owner.notify({__MODULE__, :create_object, object, change_data, params})
     result(opts, :create_object, fn -> cast(object, params, socket) |> Ecto.Changeset.apply_action(:insert) end)
   end
 
-  def update_object(opts, object, form_data, params, socket) do
-    Owner.notify({__MODULE__, :update_object, object, form_data, params})
+  def update_object(opts, object, change_data, params, socket) do
+    Owner.notify({__MODULE__, :update_object, object, change_data, params})
     result(opts, :update_object, fn -> cast(object, params, socket) |> Ecto.Changeset.apply_action(:update) end)
   end
 

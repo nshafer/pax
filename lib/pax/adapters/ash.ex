@@ -31,8 +31,9 @@ if Code.ensure_loaded?(Ash) and Code.ensure_loaded?(AshPhoenix.Form) do
           {Pax.Adapters.Ash, resource: MyApp.Catalog.Album}
         end
 
-    This module is only compiled when `:ash` and `:ash_phoenix` are available, so a host without them is
-    unaffected. Both are optional dependencies of Pax.
+    This module is only compiled when `:ash` and `:ash_phoenix` are available, so an application without them is unaffected.
+    Both are optional dependencies of Pax. If you later add Ash to your project you must recompile Pax with `mix
+    deps.compile --force pax`.
 
     ## Options
 
@@ -40,10 +41,10 @@ if Code.ensure_loaded?(Ash) and Code.ensure_loaded?(AshPhoenix.Form) do
 
     ## The actor and the tenant
 
-    Every Ash call takes an `actor`, and that is what `Ash.Policy.Authorizer` reads. A resource that is
-    forbid-by-default answers `[]` to a call by nobody, so an adapter that cannot see who is asking cannot read a
-    row. Neither the actor nor the tenant is an option, because neither is fixed when the adapter is initialized:
-    both are resolved per call from the config.
+    If using an authorizer, such as `Ash.Policy.Authorizer`, then you must configure a function that returns the actor
+    and/or tenant of each request, which will be passed to the underlying Ash action automatically. Unlike normal
+    config functions that are called once a page, these functions will be called every time your actions are called, so
+    they need to be minimal in impact.
 
         def pax_config(_socket) do
           [adapter: [actor: & &1.assigns.current_user]]
@@ -63,8 +64,8 @@ if Code.ensure_loaded?(Ash) and Code.ensure_loaded?(AshPhoenix.Form) do
     | `:time` | `:time` |
     | `:utc_datetime`, `:utc_datetime_usec`, `:naive_datetime` | `:datetime` |
 
-    Decimals, maps and atoms constrained with `one_of` are not supported yet, the same as in
-    `Pax.Adapters.EctoSchema`. They need Pax field types that do not exist yet.
+    Decimals, maps and atoms constrained with `one_of` are not supported yet, the same as in `Pax.Adapters.EctoSchema`.
+    They need Pax field types that do not exist yet.
     """
 
     @behaviour Pax.Adapter
@@ -141,8 +142,7 @@ if Code.ensure_loaded?(Ash) and Code.ensure_loaded?(AshPhoenix.Form) do
     end
 
     defp immutable_attribute?(resource, attribute) do
-      attribute.name in Ash.Resource.Info.primary_key(resource) or not attribute.writable? or
-        attribute.generated?
+      attribute.name in Ash.Resource.Info.primary_key(resource) or not attribute.writable? or attribute.generated?
     end
 
     @impl Pax.Adapter
@@ -293,11 +293,7 @@ if Code.ensure_loaded?(Ash) and Code.ensure_loaded?(AshPhoenix.Form) do
 
     @impl Pax.Adapter
     def change_object(opts, object, socket) do
-      form_opts =
-        Keyword.merge(call_opts(opts, socket),
-          as: to_string(Pax.Adapter.form_name()),
-          domain: opts.domain
-        )
+      form_opts = Keyword.put(call_opts(opts, socket), :domain, opts.domain)
 
       if new_object?(opts, object) do
         AshPhoenix.Form.for_create(opts.resource, create_action(opts), form_opts)
@@ -324,21 +320,21 @@ if Code.ensure_loaded?(Ash) and Code.ensure_loaded?(AshPhoenix.Form) do
     defp update_action(%{update_action: update_action}), do: update_action
 
     @impl Pax.Adapter
-    def validate_object(_opts, _object, form_data, params, _socket) do
-      AshPhoenix.Form.validate(form_data, params)
+    def validate_object(_opts, _object, change_data, params, _socket) do
+      AshPhoenix.Form.validate(change_data, params)
     end
 
     @impl Pax.Adapter
-    def create_object(_opts, _object, form_data, params, _socket) do
-      AshPhoenix.Form.submit(form_data, params: params)
+    def create_object(_opts, _object, change_data, params, _socket) do
+      AshPhoenix.Form.submit(change_data, params: params)
     end
 
     @impl Pax.Adapter
-    def update_object(_opts, _object, form_data, params, _socket) do
-      AshPhoenix.Form.submit(form_data, params: params)
+    def update_object(_opts, _object, change_data, params, _socket) do
+      AshPhoenix.Form.submit(change_data, params: params)
     end
 
-    # The actor and the tenant are resolved per call, never captured at init, so a host that re-reads the session
+    # The actor and the tenant are resolved per call, never captured at init, so an application that re-reads the session
     # or lets an operator switch tenant is not stuck with a value frozen at mount.
     defp call_opts(opts, socket) do
       %{config: config} = socket.assigns.pax

@@ -1,6 +1,6 @@
 defmodule Pax.Admin.Resource do
   @moduledoc """
-  A resource in a `Pax.Admin`, which is a `Pax.Interface` for one kind of object.
+  A resource in a `Pax.Admin`, which uses `Pax.Interface` to create an admin interface for the given schema.
 
       defmodule MyAppWeb.Admin.BookResource do
         use Pax.Admin.Resource
@@ -19,8 +19,7 @@ defmodule Pax.Admin.Resource do
   configured `Pax.Adapter` answer. With neither, Pax raises.
 
   Every data callback receives the socket, and `socket.assigns.pax` is a `%Pax.Interface{}` holding the fields,
-  object, action, criteria and config for the current request - see `Pax.Interface` for the full list, and
-  `Pax.Adapter` for how to resolve per-call values such as an actor or a tenant.
+  object, action, criteria and config for the current request - see `Pax.Interface` for the full list.
   """
 
   @derive {Phoenix.Param, key: :path}
@@ -83,27 +82,27 @@ defmodule Pax.Admin.Resource do
   @callback change_object(
               object :: Pax.Interface.object(),
               socket :: Phoenix.LiveView.Socket.t()
-            ) :: Pax.Adapter.form_data()
+            ) :: Pax.Interface.change_data()
   @callback validate_object(
               object :: Pax.Interface.object(),
-              form_data :: Pax.Adapter.form_data(),
+              change_data :: Pax.Interface.change_data(),
               params :: Phoenix.LiveView.unsigned_params(),
               socket :: Phoenix.LiveView.Socket.t()
-            ) :: Pax.Adapter.form_data()
+            ) :: Pax.Interface.change_data()
   @callback create_object(
               object :: Pax.Interface.object(),
-              form_data :: Pax.Adapter.form_data(),
+              change_data :: Pax.Interface.change_data(),
               params :: Phoenix.LiveView.unsigned_params(),
               socket :: Phoenix.LiveView.Socket.t()
             ) ::
-              {:ok, Pax.Interface.object()} | {:error, Pax.Adapter.form_data()}
+              {:ok, Pax.Interface.object()} | {:error, Pax.Interface.change_data()}
   @callback update_object(
               object :: Pax.Interface.object(),
-              form_data :: Pax.Adapter.form_data(),
+              change_data :: Pax.Interface.change_data(),
               params :: Phoenix.LiveView.unsigned_params(),
               socket :: Phoenix.LiveView.Socket.t()
             ) ::
-              {:ok, Pax.Interface.object()} | {:error, Pax.Adapter.form_data()}
+              {:ok, Pax.Interface.object()} | {:error, Pax.Interface.change_data()}
 
   @optional_callbacks [
     new_object: 1,
@@ -150,9 +149,9 @@ defmodule Pax.Admin.Resource do
       def new_object(_socket), do: :not_implemented
       def get_object(_lookup, _criteria, _socket), do: :not_implemented
       def change_object(_object, _socket), do: :not_implemented
-      def validate_object(_object, _form_data, _params, _socket), do: :not_implemented
-      def create_object(_object, _form_data, _params, _socket), do: :not_implemented
-      def update_object(_object, _form_data, _params, _socket), do: :not_implemented
+      def validate_object(_object, _change_data, _params, _socket), do: :not_implemented
+      def create_object(_object, _change_data, _params, _socket), do: :not_implemented
+      def update_object(_object, _change_data, _params, _socket), do: :not_implemented
 
       defoverridable new_object: 1,
                      get_object: 3,
