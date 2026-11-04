@@ -29,7 +29,7 @@ defmodule SandboxWeb.Endpoint do
 
   # Tidewave MCP server
   if Code.ensure_loaded?(Tidewave) do
-    plug Tidewave, allow_remote_access: true
+    plug Tidewave, allow_remote_access: true, allowed_origins: ["http://localhost:4008", "http://pax.local:4008"]
   end
 
   # Pax static assets
