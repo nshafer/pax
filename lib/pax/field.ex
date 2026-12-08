@@ -381,17 +381,40 @@ defmodule Pax.Field do
     Map.get(opts, :required, true)
   end
 
+  @doc """
+  Returns the list of fields that are mutable (not immutable).
+  """
   def mutable_fields(fields) do
     Enum.reject(fields, &immutable?/1)
   end
 
-  def validate_required(changeset, fields) do
-    required_field_names =
-      fields
-      |> Enum.filter(fn field -> not immutable?(field) and required?(field) end)
-      |> Enum.map(fn %Field{name: name} -> name end)
+  @doc """
+  Returns the list of field names (atoms) that are mutable (not immutable).
+  """
+  def mutable_field_names(fields) do
+    fields
+    |> mutable_fields()
+    |> map_field_names()
+  end
 
-    Ecto.Changeset.validate_required(changeset, required_field_names)
+  @doc """
+  Returns the list of fields that are required (not immutable and `required: true`).
+  """
+  def required_fields(fields) do
+    Enum.filter(fields, fn field -> not immutable?(field) and required?(field) end)
+  end
+
+  @doc """
+  Returns the list of names (atoms) of the fields that are required (not immutable and `required: true`).
+  """
+  def required_field_names(fields) do
+    fields
+    |> required_fields()
+    |> map_field_names()
+  end
+
+  defp map_field_names(fields) do
+    Enum.map(fields, fn %Field{name: name} -> name end)
   end
 
   def label_for(%Field{name: name}, nil), do: name

@@ -1,4 +1,27 @@
 defmodule Pax.Admin.Resource do
+  @moduledoc """
+  A resource in a `Pax.Admin`, which uses `Pax.Interface` to create an admin interface for the given schema.
+
+      defmodule MyAppWeb.Admin.BookResource do
+        use Pax.Admin.Resource
+
+        def adapter(_socket) do
+          {Pax.Adapters.EctoSchema, repo: MyApp.Repo, schema: MyApp.Library.Book}
+        end
+
+        def config(_socket) do
+          [fields: [{:title, link: true}, :author, :published_on]]
+        end
+      end
+
+  The callbacks mirror those of `Pax.Interface`, without the `pax_` prefix, and all of them have defaults. The
+  data callbacks are optional: define one to load or persist objects yourself, or leave it out and let the
+  configured `Pax.Adapter` answer. With neither, Pax raises.
+
+  Every data callback receives the socket, and `socket.assigns.pax` is a `%Pax.Interface{}` holding the fields,
+  object, action, criteria and config for the current request - see `Pax.Interface` for the full list.
+  """
+
   @derive {Phoenix.Param, key: :path}
 
   @type t() :: %__MODULE__{
@@ -58,28 +81,36 @@ defmodule Pax.Admin.Resource do
               Pax.Interface.object()
   @callback change_object(
               object :: Pax.Interface.object(),
+              socket :: Phoenix.LiveView.Socket.t()
+            ) :: Pax.Interface.change_data()
+  @callback validate_object(
+              object :: Pax.Interface.object(),
+              change_data :: Pax.Interface.change_data(),
               params :: Phoenix.LiveView.unsigned_params(),
               socket :: Phoenix.LiveView.Socket.t()
-            ) :: Ecto.Changeset.t()
+            ) :: Pax.Interface.change_data()
   @callback create_object(
               object :: Pax.Interface.object(),
-              changeset :: Ecto.Changeset.t(),
+              change_data :: Pax.Interface.change_data(),
+              params :: Phoenix.LiveView.unsigned_params(),
               socket :: Phoenix.LiveView.Socket.t()
             ) ::
-              {:ok, Pax.Interface.object()} | {:error, Ecto.Changeset.t()}
+              {:ok, Pax.Interface.object()} | {:error, Pax.Interface.change_data()}
   @callback update_object(
               object :: Pax.Interface.object(),
-              changeset :: Ecto.Changeset.t(),
+              change_data :: Pax.Interface.change_data(),
+              params :: Phoenix.LiveView.unsigned_params(),
               socket :: Phoenix.LiveView.Socket.t()
             ) ::
-              {:ok, Pax.Interface.object()} | {:error, Ecto.Changeset.t()}
+              {:ok, Pax.Interface.object()} | {:error, Pax.Interface.change_data()}
 
   @optional_callbacks [
     new_object: 1,
     get_object: 3,
-    change_object: 3,
-    create_object: 3,
-    update_object: 3
+    change_object: 2,
+    validate_object: 4,
+    create_object: 4,
+    update_object: 4
   ]
 
   defmacro __using__(_opts) do
@@ -117,11 +148,17 @@ defmodule Pax.Admin.Resource do
 
       def new_object(_socket), do: :not_implemented
       def get_object(_lookup, _criteria, _socket), do: :not_implemented
-      def change_object(_object, _params, _socket), do: :not_implemented
-      def create_object(_object, _changeset, _socket), do: :not_implemented
-      def update_object(_object, _changeset, _socket), do: :not_implemented
+      def change_object(_object, _socket), do: :not_implemented
+      def validate_object(_object, _change_data, _params, _socket), do: :not_implemented
+      def create_object(_object, _change_data, _params, _socket), do: :not_implemented
+      def update_object(_object, _change_data, _params, _socket), do: :not_implemented
 
-      defoverridable new_object: 1, get_object: 3, change_object: 3, create_object: 3, update_object: 3
+      defoverridable new_object: 1,
+                     get_object: 3,
+                     change_object: 2,
+                     validate_object: 4,
+                     create_object: 4,
+                     update_object: 4
     end
   end
 end

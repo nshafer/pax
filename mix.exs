@@ -50,7 +50,9 @@ defmodule Pax.MixProject do
   # watch task
   defp test_coverage do
     [
-      ignore_modules: [~r/^PaxTest\./, Pax.Debug, Pax.Token, Mix.Tasks.Watch],
+      # Not anchored, so protocol implementations derived for test support modules are excluded too, such as
+      # the Inspect impls Ash generates for PaxTest.Catalog resources.
+      ignore_modules: [~r/PaxTest\./, Pax.Debug, Pax.Token, Mix.Tasks.Watch],
       summary: [threshold: 100]
     ]
   end
@@ -60,19 +62,23 @@ defmodule Pax.MixProject do
     [
       {:phoenix, "~> 1.8"},
       {:phoenix_html, "~> 4.1"},
-      {:phoenix_ecto, "~> 4.5"},
+      {:phoenix_ecto, "~> 4.5", optional: true},
       {:phoenix_live_view, "~> 1.0"},
-      {:ecto, "~> 3.10"},
+      {:ecto, "~> 3.10", optional: true},
+      {:ash, "~> 3.0", optional: true},
+      {:ash_phoenix, "~> 2.0", optional: true},
       {:gettext, "~> 0.26 or ~> 1.0"},
       {:nimble_options, "~> 1.1"},
-      {:jason, "~> 1.2", only: [:dev, :test]},
+      {:jason, "~> 1.2", optional: true},
       {:ex_doc, ">= 0.0.0", only: :dev, runtime: false},
       {:esbuild, "~> 0.9", only: :dev},
       {:dart_sass, "~> 0.7", only: :dev},
       {:phoenix_copy, "~> 0.1", only: :dev},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:phoenix_test, "~> 0.12.1", only: :test, runtime: false},
-      {:ecto_sql, "~> 3.10", only: [:dev, :test]}
+      {:ecto_sql, "~> 3.10", only: [:dev, :test]},
+      # Ash policies need a SAT solver. Pure Elixir, so no NIF to build.
+      {:simple_sat, "~> 0.1", only: [:dev, :test]}
       # {:postgrex, ">= 0.0.0", only: :test},
     ]
   end

@@ -20,6 +20,7 @@ defmodule Pax.Interface do
   * `object_count` - The number of objects in the `:objects` list
   * `path` - The path of the URL of the current page, as a `%URI{}` with only `path` and `query` fields set.
   * `form` - The form to use for the current object in `:new` or `:edit` actions
+  * `change_data` - The pending change `form` was built from, kept between validating and saving.
   * `singular_name` - The singular name of the object
   * `plural_name` - The plural name of the object
   * `object_name` - The name of the object being displayed
@@ -31,6 +32,9 @@ defmodule Pax.Interface do
   * `fields` - A list of fields to display in the index page
   * `criteria` - A map of various criteria for loading data, see the [Criteria](#criteria) section
   * `private` - A map of private values for pax internals and plugins to use, see the [Private](#private) section
+
+  Every data callback receives the socket, so an adapter or a callback module can read any of the above from
+  `socket.assigns.pax` rather than being passed it.
 
   ### Criteria
 
@@ -81,6 +85,7 @@ defmodule Pax.Interface do
             object_count: 0,
             path: nil,
             form: nil,
+            change_data: nil,
             singular_name: nil,
             plural_name: nil,
             object_name: nil,
@@ -95,7 +100,18 @@ defmodule Pax.Interface do
             criteria: %{},
             private: %{}
 
+  @typedoc """
+  An opaque object from the data layer for the interface to manipulate. It must be a map or struct with atom keys. The
+  value can be anything that the data layer knows how to handle.
+  """
   @type object :: %{atom() => any()}
+
+  @typedoc """
+  An opaque bit of data from the data layer that is maintained by the Interface during mutation operations, such
+  as the user editing a form. The value can be anything that the data layer knows how to handle, but it must implement
+  the `Phoenix.HTML.FormData` protocol.
+  """
+  @type change_data :: term()
 
   # Common callbacks
 

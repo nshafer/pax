@@ -189,7 +189,8 @@ defmodule Pax.Interface.LiveTest do
         pax_plugins: [PaxTest.SpyPlugin],
         pax_config: [fields: [{:name, :string}]],
         get_object: fn _, _, _ -> %PaxTest.Author{id: 1, name: "Ursula"} end,
-        change_object: fn object, params, _ -> PaxTest.Author.changeset(object, params) end
+        change_object: fn object, _ -> PaxTest.Author.changeset(object, %{}) end,
+        validate_object: fn object, _, params, _ -> PaxTest.Author.changeset(object, params) end
       )
 
       {:ok, view, _html} = live(conn, "/interface/1/edit")
@@ -286,7 +287,9 @@ defmodule Pax.Interface.LiveTest do
       socket = socket(:index)
 
       assert Pax.Interface.Index.handle_event("event", %{}, socket) == {:cont, socket}
-      assert Pax.Interface.Detail.handle_event("pax_validate", %{"not_detail" => %{}}, socket) == {:cont, socket}
+
+      # Well-formed params, but an index page has no form to apply them to.
+      assert Pax.Interface.Detail.handle_event("pax_validate", %{"detail" => %{}}, socket) == {:cont, socket}
       assert Pax.Interface.Detail.after_render(socket) == socket
     end
 
