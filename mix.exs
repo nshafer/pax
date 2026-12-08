@@ -86,7 +86,7 @@ defmodule Pax.MixProject do
   # See the documentation for `Mix` for more info on aliases.
   defp aliases do
     [
-      setup: ["deps.get", "assets.setup", "assets.build"],
+      setup: ["deps.get", "assets.setup"],
       # test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
       build: ["assets.deploy", "hex.build"],
       "assets.setup": ["sass.install --if-missing", "esbuild.install --if-missing"],
