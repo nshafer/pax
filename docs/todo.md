@@ -111,7 +111,7 @@
 - [ ] Section dashboards with default just list of resources contained within.
 - [ ] Create `resources MyAppWeb.MyAdmin do` macro, which gets prefixed before resources modules, so can do `resource :name, "Label", LabelResource` to save typing. Same as Phoenix router scopes. Investigate LSP hooks?
 - [ ] Bookmarks - save current params as custom link in nav bar.
-- [ ] Allow configuration of sites, resources, etc with macros instead of run-time callbacks.
+- [ ] Allow configuring a resource with macros inside its own module (`use Pax.Admin.Resource`), such as its adapter, plugins and config, instead of only the `adapter/1`, `plugins/1` and `config/1` callbacks. Do the same for anything on the admin site module (`use Pax.Admin`) that is still callback-only.
 - [ ] Sidebar plugin with collapse
 - [ ] Sidebar menu icons for resources, default to squares with first letter. Section arrow instead of icon.
 

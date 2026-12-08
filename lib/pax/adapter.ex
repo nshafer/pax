@@ -240,7 +240,6 @@ defmodule Pax.Adapter do
     adapter.module.get_object(adapter.opts, lookup, criteria, socket)
   end
 
-  # TODO: Make this always return a string, return nil if adapter returns nil. Remove `init_adapter_object_name`
   @spec object_name(t(), Interface.object()) :: String.t() | nil
   def object_name(%Pax.Adapter{} = adapter, object) do
     adapter.module.object_name(adapter.opts, object)
