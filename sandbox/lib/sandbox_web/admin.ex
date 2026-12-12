@@ -11,18 +11,24 @@ defmodule SandboxWeb.Admin do
 
   config title: "Sandbox Admin"
 
-  resource :labels, SandboxWeb.Admin.LabelResource
-  resource :artists, SandboxWeb.Admin.ArtistResource
-  resource :albums, SandboxWeb.Admin.AlbumResource
+  menu do
+    resource :labels, SandboxWeb.Admin.LabelResource
+    resource :artists, SandboxWeb.Admin.ArtistResource
+    resource :albums, SandboxWeb.Admin.AlbumResource
+    link :site, "Public site", "/", icon: "fa-solid fa-house"
 
-  # The same three tables through Pax.Adapters.Ash, so the two adapters can be compared over the same rows.
-  section :ash do
-    resource :labels, SandboxWeb.Admin.Ash.LabelResource
-    resource :artists, SandboxWeb.Admin.Ash.ArtistResource
-    resource :albums, SandboxWeb.Admin.Ash.AlbumResource
+    # The same three tables through Pax.Adapters.Ash, so the two adapters can be compared over the same rows.
+    section :ash do
+      resource :labels, SandboxWeb.Admin.Ash.LabelResource
+      resource :artists, SandboxWeb.Admin.Ash.ArtistResource
+      resource :albums, SandboxWeb.Admin.Ash.AlbumResource
+      link :ash_docs, "Ash docs", "https://hexdocs.pm/ash", target: "_blank", icon: "fa-solid fa-book"
+    end
   end
 
-  # # link "More info", "https://somewhere.com/asdf"
+  navigation do
+    link :sign_out, "Sign out", "/sign-out", method: :delete, confirm: "Sign out of the sandbox?"
+  end
 
   # section :library do
   #   resource :labels, SandboxWeb.Admin.LabelResource
@@ -46,7 +52,7 @@ defmodule SandboxWeb.Admin do
   #   }
   # end
 
-  # def resources(_params, _session, _socket) do
+  # def menu(_params, _session, _socket) do
   #   [
   #     label: %{title: "Labels", resource: SandboxWeb.Admin.LabelResource},
   #     artist: %{resource: SandboxWeb.Admin.ArtistResource, some_opt: "asdf"},
@@ -57,7 +63,7 @@ defmodule SandboxWeb.Admin do
   #     ],
   #     library2: %{
   #       title: "Music Library Two",
-  #       resources: [
+  #       entries: [
   #         album: %{resource: SandboxWeb.Admin.AlbumResource}
   #       ]
   #     }

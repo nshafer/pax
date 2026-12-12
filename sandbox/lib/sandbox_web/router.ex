@@ -19,6 +19,7 @@ defmodule SandboxWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+    delete "/sign-out", PageController, :sign_out
 
     live_session :default, on_mount: {SandboxWeb.CurrentUser, :current_user} do
       live "/labels", LabelLive, :index

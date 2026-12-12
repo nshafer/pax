@@ -7,6 +7,9 @@
     <:primary>
       <.admin_breadcrumbs pax_admin={@pax_admin} pax={assigns[:pax]} live_action={@live_action} />
     </:primary>
+    <:secondary :if={@pax_admin.navigation != []}>
+      <.admin_navigation pax_admin={@pax_admin} />
+    </:secondary>
   </.admin_header>
 </header>
 

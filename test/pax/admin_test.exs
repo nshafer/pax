@@ -2,6 +2,7 @@ defmodule Pax.AdminTest do
   use ExUnit.Case, async: true
 
   alias Pax.Admin
+  alias Pax.Admin.Link
   alias Pax.Admin.Resource
   alias Pax.Admin.Section
   alias PaxTest.Owner
@@ -18,20 +19,23 @@ defmodule Pax.AdminTest do
   defp unique_name, do: "PaxTest.CompiledAdmin#{System.unique_integer([:positive])}"
 
   describe "use Pax.Admin" do
-    test "exposes the router, path, config and resources" do
+    test "exposes the router, path, config, menu and navigation" do
       assert PaxTest.Admin.__pax__(:router) == PaxTest.Router
       assert PaxTest.Admin.__pax__(:path) == "/admin"
       assert PaxTest.Admin.__pax__(:config) == [title: "Test Admin"]
+      assert PaxTest.Admin.__pax__(:menu_opts) == []
+      assert PaxTest.Admin.__pax__(:navigation) == []
+      assert PaxTest.Admin.__pax__(:navigation_opts) == [expand: false]
 
       assert PaxTest.CustomAdmin.__pax__(:path) == "/nested/custom"
       assert PaxTest.CustomAdmin.__pax__(:config) == []
     end
 
-    test "collects resources in order with their sections" do
+    test "collects the menu in order with its sections" do
       library = %Section{name: :library, path: "library", label: "The Library"}
       misc = %Section{name: :misc, path: "misc", label: "Misc"}
 
-      assert PaxTest.Admin.__pax__(:resources) == [
+      assert PaxTest.Admin.__pax__(:menu) == [
                %Resource{
                  name: :books,
                  path: "books",
@@ -75,6 +79,31 @@ defmodule Pax.AdminTest do
              ]
     end
 
+    test "collects the menu's links and the navigation separately" do
+      tools = %Section{name: :tools, path: "tools", label: "Tools"}
+
+      assert [site, %Resource{name: :books}, mailbox, %Resource{name: :authors, section: ^tools}] =
+               PaxTest.NavigationAdmin.__pax__(:menu)
+
+      assert site == %Link{
+               name: :site,
+               label: "Public site",
+               to: "/",
+               section: nil,
+               method: :get,
+               target: nil,
+               icon: nil,
+               confirm: nil
+             }
+
+      assert %Link{section: ^tools, target: "_blank", icon: "fa-solid fa-envelope"} = mailbox
+
+      assert [%Resource{name: :members, section: nil}, %Link{name: :help}, sign_out] =
+               PaxTest.NavigationAdmin.__pax__(:navigation)
+
+      assert %Link{to: "/sign-out", method: :delete, confirm: "Sign out?", section: nil} = sign_out
+    end
+
     test "requires a router" do
       assert_raise RuntimeError, "missing :router option", fn ->
         Code.compile_string("defmodule #{unique_name()} do use Pax.Admin end")
@@ -87,12 +116,78 @@ defmodule Pax.AdminTest do
       assert Code.ensure_loaded?(PaxTest.Admin.ResourceLive)
       assert function_exported?(PaxTest.Admin.ResourceLive, :pax_init, 3)
     end
+  end
+
+  describe "menu/2 and navigation/2 macros" do
+    test "validate their options" do
+      name = unique_name()
+
+      ExUnit.CaptureIO.capture_io(:stderr, fn ->
+        compile_admin(name, """
+        menu do
+        end
+
+        navigation expand: true do
+        end
+        """)
+      end)
+
+      assert Module.concat([name]).__pax__(:menu_opts) == []
+      assert Module.concat([name]).__pax__(:navigation_opts) == [expand: true]
+
+      assert_raise ArgumentError, ~r/^Invalid options for menu: unknown options \[:expand\]/, fn ->
+        compile_admin(unique_name(), "menu expand: true do\nend")
+      end
+
+      assert_raise ArgumentError, ~r/^Invalid options for navigation: invalid value for :expand option/, fn ->
+        compile_admin(unique_name(), "navigation expand: 3 do\nend")
+      end
+    end
+
+    test "can each be declared once" do
+      assert_raise RuntimeError, "menu can only be declared once", fn ->
+        compile_admin(unique_name(), "menu do\nend\nmenu do\nend")
+      end
+
+      assert_raise RuntimeError, "navigation can only be declared once", fn ->
+        compile_admin(unique_name(), "navigation do\nend\nnavigation do\nend")
+      end
+    end
+
+    test "cannot be nested" do
+      assert_raise RuntimeError, "cannot declare navigation inside menu", fn ->
+        compile_admin(unique_name(), "menu do\nnavigation do\nend\nend")
+      end
+    end
+
+    test "hold every resource, link and section" do
+      for {kind, body} <- [
+            {"resource 'books'", "resource :books, SomeResource"},
+            {"link 'site'", ~S(link :site, "Site", "/")}
+          ] do
+        assert_raise RuntimeError, "#{kind} must be declared inside a menu or navigation block", fn ->
+          compile_admin(unique_name(), body)
+        end
+      end
+
+      assert_raise RuntimeError, "section 'library' must be declared inside a menu block", fn ->
+        compile_admin(unique_name(), "section :library do\nend")
+      end
+    end
+
+    test "only the menu has sections" do
+      assert_raise RuntimeError,
+                   "cannot declare section 'library' in the navigation, sections are only in the menu",
+                   fn -> compile_admin(unique_name(), "navigation do\nsection :library do\nend\nend") end
+    end
 
     test "raises on nested sections" do
       assert_raise RuntimeError, "cannot embed section 'inner' inside another section 'outer'", fn ->
         compile_admin(unique_name(), """
-        section :outer do
-          section :inner do
+        menu do
+          section :outer do
+            section :inner do
+            end
           end
         end
         """)
@@ -102,53 +197,90 @@ defmodule Pax.AdminTest do
     test "raises on duplicate sections" do
       assert_raise RuntimeError, "duplicate section 'library'", fn ->
         compile_admin(unique_name(), """
-        section :library do
-        end
+        menu do
+          section :library do
+          end
 
-        section :library do
+          section :library do
+          end
         end
         """)
       end
     end
 
-    test "raises on duplicate resources" do
+    test "raises on duplicate names, across the menu and the navigation" do
       assert_raise RuntimeError, "duplicate resource 'books'", fn ->
         compile_admin(unique_name(), """
-        resource :books, SomeResource
-        resource :books, OtherResource
-        """)
-      end
-
-      assert_raise RuntimeError, "duplicate resource 'books' in section 'library'", fn ->
-        compile_admin(unique_name(), """
-        section :library do
+        menu do
           resource :books, SomeResource
           resource :books, OtherResource
         end
         """)
       end
+
+      assert_raise RuntimeError, "duplicate resource 'books' in section 'library'", fn ->
+        compile_admin(unique_name(), """
+        menu do
+          section :library do
+            link :books, "Books", "/books"
+            resource :books, SomeResource
+          end
+        end
+        """)
+      end
+
+      assert_raise RuntimeError, "duplicate link 'books'", fn ->
+        compile_admin(unique_name(), """
+        menu do
+          resource :books, SomeResource
+        end
+
+        navigation do
+          link :books, "Books", "/books"
+        end
+        """)
+      end
     end
 
-    test "allows the same resource name in different sections" do
+    test "allows the same name in different sections" do
       name = unique_name()
 
       # The router doesn't mount this admin, which the type checker warns about
       ExUnit.CaptureIO.capture_io(:stderr, fn ->
         compile_admin(name, """
         config title: "Compiled"
-        resource :books, SomeResource
-        section :library do
+
+        menu do
           resource :books, SomeResource
+          link :home, "Home", "/"
+
+          section :library do
+            resource :books, SomeResource
+            link :home, "Home", "/library"
+          end
         end
-        Pax.Admin.__resource__(__MODULE__, :authors, SomeResource)
         """)
       end)
 
       module = Module.concat([name])
       assert module.__pax__(:config) == [title: "Compiled"]
 
-      assert [%Resource{section: nil}, %Resource{section: %Section{name: :library}}, %Resource{name: :authors}] =
-               module.__pax__(:resources)
+      assert [
+               %Resource{section: nil},
+               %Link{section: nil},
+               %Resource{section: %Section{name: :library}},
+               %Link{section: %Section{name: :library}, to: "/library"}
+             ] = module.__pax__(:menu)
+    end
+
+    test "raises on invalid links when the admin compiles" do
+      assert_raise ArgumentError, ~r/^Invalid options for link 'site'/, fn ->
+        compile_admin(unique_name(), ~S(menu do link :site, "Site", "/", method: :fetch end))
+      end
+
+      assert_raise ArgumentError, ~r/^invalid destination for link 'site', must be a path or URL/, fn ->
+        compile_admin(unique_name(), ~S(navigation do link :site, "Site", fn _socket -> "/" end end))
+      end
     end
   end
 
@@ -262,11 +394,11 @@ defmodule Pax.AdminTest do
 
     test "resolves functions with the socket and the admin's other assigns" do
       Owner.put(:runtime_admin_config, fn _params, _session, _socket ->
-        [title: fn socket -> "#{length(socket.assigns.pax_admin.resources)} resources" end]
+        [title: fn socket -> "#{length(socket.assigns.pax_admin.menu)} entries" end]
       end)
 
-      socket = socket(resources: [:a, :b]) |> assign_config(PaxTest.RuntimeAdmin)
-      assert socket.assigns.pax_admin.title == "2 resources"
+      socket = socket(menu: [:a, :b]) |> assign_config(PaxTest.RuntimeAdmin)
+      assert socket.assigns.pax_admin.title == "2 entries"
     end
 
     test "raises when a function returns the wrong type" do
@@ -278,107 +410,158 @@ defmodule Pax.AdminTest do
     end
   end
 
-  describe "resources_for/4" do
-    test "uses the resources from the macros" do
-      assert Admin.resources_for(PaxTest.Admin, %{}, %{}, nil) == PaxTest.Admin.__pax__(:resources)
+  describe "menu_for/4" do
+    test "uses the menu from the macros" do
+      assert Admin.menu_for(PaxTest.Admin, %{}, %{}, nil) == {PaxTest.Admin.__pax__(:menu), []}
     end
 
-    test "parses the resources/3 callback into the same structure as the macros" do
-      assert Admin.resources_for(PaxTest.RuntimeAdmin, %{}, %{}, nil) == [
-               %Resource{
-                 name: :books,
-                 path: "books",
-                 label: "Runtime Books",
-                 section: nil,
-                 mod: PaxTest.Admin.BookResource,
-                 opts: [extra: "option"]
-               },
-               %Resource{
-                 name: :authors,
-                 path: "authors",
-                 label: "Authors",
-                 section: %Section{name: :library, path: "library", label: "Library"},
-                 mod: PaxTest.Admin.AuthorResource,
-                 opts: []
-               },
-               %Resource{
-                 name: :books,
-                 path: "books",
-                 label: "Books",
-                 section: %Section{name: :archive, path: "archive", label: "The Archive"},
-                 mod: PaxTest.Admin.BookResource,
-                 opts: []
-               }
-             ]
+    test "parses the menu/3 callback into the same structure as the macros" do
+      assert Admin.menu_for(PaxTest.RuntimeAdmin, %{}, %{}, nil) ==
+               {[
+                  %Resource{
+                    name: :books,
+                    path: "books",
+                    label: "Runtime Books",
+                    section: nil,
+                    mod: PaxTest.Admin.BookResource,
+                    opts: [extra: "option"]
+                  },
+                  %Resource{
+                    name: :authors,
+                    path: "authors",
+                    label: "Authors",
+                    section: %Section{name: :library, path: "library", label: "Library"},
+                    mod: PaxTest.Admin.AuthorResource,
+                    opts: []
+                  },
+                  %Resource{
+                    name: :books,
+                    path: "books",
+                    label: "Books",
+                    section: %Section{name: :archive, path: "archive", label: "The Archive"},
+                    mod: PaxTest.Admin.BookResource,
+                    opts: []
+                  }
+                ], []}
     end
 
-    defp resources_for(resources) do
-      Owner.put(:runtime_admin_resources, fn _, _, _ -> resources end)
-      Admin.resources_for(PaxTest.RuntimeAdmin, %{}, %{}, nil)
+    defp menu_for(menu) do
+      Owner.put(:runtime_admin_menu, fn _, _, _ -> menu end)
+      {entries, _opts} = Admin.menu_for(PaxTest.RuntimeAdmin, %{}, %{}, nil)
+      entries
+    end
+
+    test "accepts options beside the entries, and validates them" do
+      Owner.put(:runtime_admin_menu, fn _, _, _ -> {[], []} end)
+      assert Admin.menu_for(PaxTest.RuntimeAdmin, %{}, %{}, nil) == {[], []}
+
+      Owner.put(:runtime_admin_menu, fn _, _, _ -> {[], [expand: true]} end)
+
+      assert_raise ArgumentError, ~r/^Invalid options for menu: unknown options \[:expand\]/, fn ->
+        Admin.menu_for(PaxTest.RuntimeAdmin, %{}, %{}, nil)
+      end
     end
 
     test "labels sections from their name by default" do
       assert [%Resource{section: %Section{name: :new_releases, label: "New Releases"}}] =
-               resources_for(new_releases: %{resources: [books: %{resource: SomeResource}]})
+               menu_for(new_releases: %{entries: [books: %{resource: SomeResource}]})
     end
 
-    test "raises when resources aren't a list" do
-      assert_raise RuntimeError, "invalid resources format: %{}", fn -> resources_for(%{}) end
+    test "raises when the menu isn't a list" do
+      assert_raise RuntimeError, "invalid menu format, expected a keyword list: %{}", fn -> menu_for(%{}) end
     end
 
     test "raises on nested sections" do
       assert_raise RuntimeError, "cannot embed section 'inner' inside another section 'outer'", fn ->
-        resources_for(outer: [inner: [books: %{resource: SomeResource}]])
+        menu_for(outer: [inner: [books: %{resource: SomeResource}]])
       end
 
       assert_raise RuntimeError, "cannot embed section 'inner' inside another section 'outer'", fn ->
-        resources_for(outer: [inner: %{resources: []}])
+        menu_for(outer: [inner: %{entries: []}])
       end
     end
 
-    test "raises on invalid resources" do
-      assert_raise RuntimeError, ~r/invalid resource :books: '%{mod: SomeResource}' in section ':library'/, fn ->
-        resources_for(library: [books: %{mod: SomeResource}])
-      end
+    test "raises on invalid entries in a section" do
+      assert_raise RuntimeError,
+                   "invalid entry :books in section 'library', expected a map with exactly one of the keys " <>
+                     ":resource, :link, got: %{mod: SomeResource}",
+                   fn -> menu_for(library: [books: %{mod: SomeResource}]) end
 
-      assert_raise RuntimeError, ~r/invalid resource "books" in section ':library'/, fn ->
-        resources_for(library: ["books"])
+      assert_raise RuntimeError, ~s(invalid entry "books" in section 'library', expected {name, map}), fn ->
+        menu_for(library: ["books"])
       end
     end
 
-    test "raises on invalid top level resources" do
-      assert_raise RuntimeError, "invalid resource :books: '%{mod: SomeResource}'", fn ->
-        resources_for(books: %{mod: SomeResource})
-      end
+    test "raises on invalid top level entries" do
+      assert_raise RuntimeError,
+                   "invalid entry :books, expected a map with exactly one of the keys :resource, :link, " <>
+                     "or a section with the :entries key, got: %{mod: SomeResource}",
+                   fn -> menu_for(books: %{mod: SomeResource}) end
 
-      assert_raise RuntimeError, ~s(invalid resource "books"), fn -> resources_for(["books"]) end
+      assert_raise RuntimeError, ~s(invalid entry "books", expected {name, map}), fn -> menu_for(["books"]) end
     end
 
-    test "raises on duplicate resources, like the macros" do
+    test "raises when an entry has more than one kind key, or a kind key and :entries" do
+      assert_raise RuntimeError, ~r/^invalid entry :books, expected a map with exactly one of the keys/, fn ->
+        menu_for(books: %{resource: SomeResource, link: "/books"})
+      end
+
+      assert_raise RuntimeError, ~r/^invalid entry :books in section 'library', expected a map/, fn ->
+        menu_for(library: [books: %{resource: SomeResource, link: "/books"}])
+      end
+
+      assert_raise RuntimeError, ~r/^invalid entry :library, expected a map with exactly one of the keys/, fn ->
+        menu_for(library: %{entries: [], link: "/library"})
+      end
+    end
+
+    test "parses links by their :link key, with the same options as the macro" do
+      tools = %Section{name: :tools, path: "tools", label: "Tools"}
+
+      assert menu_for(
+               site: %{link: "/"},
+               tools: [mailbox: %{link: "https://mail.example.com", label: "Mail", target: "_blank"}]
+             ) == [
+               Link.new!(:site, "Site", "/", [], nil),
+               Link.new!(:mailbox, "Mail", "https://mail.example.com", [target: "_blank"], tools)
+             ]
+    end
+
+    test "raises on invalid links" do
+      assert_raise ArgumentError, ~r/^Invalid options for link 'site'/, fn ->
+        menu_for(site: %{link: "/", method: :fetch})
+      end
+    end
+
+    test "raises on duplicate names, like the macros" do
       assert_raise RuntimeError, "duplicate resource 'books'", fn ->
-        resources_for(books: %{resource: SomeResource}, authors: %{resource: SomeResource}, books: %{resource: Other})
+        menu_for(books: %{resource: SomeResource}, authors: %{resource: SomeResource}, books: %{resource: Other})
+      end
+
+      assert_raise RuntimeError, "duplicate link 'books'", fn ->
+        menu_for(books: %{resource: SomeResource}, books: %{link: "/books"})
       end
 
       assert_raise RuntimeError, "duplicate resource 'books' in section 'library'", fn ->
-        resources_for(library: [books: %{resource: SomeResource}, books: %{resource: Other}])
+        menu_for(library: [books: %{link: "/books"}, books: %{resource: SomeResource}])
       end
     end
 
     test "raises on duplicate sections, like the macros" do
       assert_raise RuntimeError, "duplicate section 'library'", fn ->
-        resources_for(library: [books: %{resource: SomeResource}], library: %{resources: [authors: %{resource: Other}]})
+        menu_for(library: [books: %{resource: SomeResource}], library: %{entries: [authors: %{resource: Other}]})
       end
     end
 
-    test "allows the same resource name at the top level and in different sections" do
-      resources =
-        resources_for(
+    test "allows the same name at the top level and in different sections" do
+      entries =
+        menu_for(
           books: %{resource: SomeResource},
           library: [books: %{resource: SomeResource}],
-          archive: %{resources: [books: %{resource: SomeResource}]}
+          archive: %{entries: [books: %{resource: SomeResource}]}
         )
 
-      assert Enum.map(resources, &{&1.section && &1.section.name, &1.name}) == [
+      assert Enum.map(entries, &{&1.section && &1.section.name, &1.name}) == [
                {nil, :books},
                {:library, :books},
                {:archive, :books}
@@ -386,21 +569,97 @@ defmodule Pax.AdminTest do
     end
   end
 
+  describe "navigation_for/4" do
+    test "uses the navigation from the macros" do
+      assert Admin.navigation_for(PaxTest.NavigationAdmin, %{}, %{}, nil) ==
+               {PaxTest.NavigationAdmin.__pax__(:navigation), [expand: true]}
+
+      assert Admin.navigation_for(PaxTest.Admin, %{}, %{}, nil) == {[], [expand: false]}
+    end
+
+    defp navigation_for(navigation) do
+      Owner.put(:runtime_admin_navigation, fn _, _, _ -> navigation end)
+      Admin.navigation_for(PaxTest.RuntimeAdmin, %{}, %{}, nil)
+    end
+
+    test "parses the navigation/3 callback, with or without options" do
+      entries = [members: %{resource: SomeResource}, sign_out: %{link: "/sign-out", method: :delete}]
+
+      expected = [
+        %Resource{name: :members, path: "members", label: "Members", section: nil, mod: SomeResource, opts: []},
+        Link.new!(:sign_out, "Sign Out", "/sign-out", [method: :delete], nil)
+      ]
+
+      assert navigation_for(entries) == {expected, [expand: false]}
+      assert navigation_for({entries, expand: true}) == {expected, [expand: true]}
+    end
+
+    test "raises on sections, invalid options, and duplicates" do
+      for section <- [[books: %{resource: SomeResource}], %{entries: []}] do
+        assert_raise RuntimeError,
+                     "cannot declare section 'library' in the navigation, sections are only in the menu",
+                     fn -> navigation_for(library: section) end
+      end
+
+      assert_raise ArgumentError, ~r/^Invalid options for navigation/, fn -> navigation_for({[], expand: 3}) end
+
+      assert_raise RuntimeError, "duplicate link 'help'", fn ->
+        navigation_for(help: %{link: "/help"}, help: %{link: "/more-help"})
+      end
+
+      assert_raise RuntimeError, "invalid navigation format, expected a keyword list: :nope", fn ->
+        navigation_for(:nope)
+      end
+    end
+  end
+
+  describe "assign_menus/4" do
+    test "assigns the menu and navigation, with their options" do
+      socket = Admin.assign_menus(%Phoenix.LiveView.Socket{}, PaxTest.NavigationAdmin, %{}, %{})
+
+      assert %Admin{
+               menu: menu,
+               menu_opts: [],
+               navigation: navigation,
+               navigation_opts: [expand: true]
+             } = socket.assigns.pax_admin
+
+      assert menu == PaxTest.NavigationAdmin.__pax__(:menu)
+      assert navigation == PaxTest.NavigationAdmin.__pax__(:navigation)
+    end
+
+    test "raises on the same name in the menu and the navigation, like the macros" do
+      Owner.put(:runtime_admin_navigation, fn _, _, _ -> [books: %{link: "/books"}] end)
+
+      assert_raise RuntimeError, "duplicate link 'books'", fn ->
+        Admin.assign_menus(%Phoenix.LiveView.Socket{}, PaxTest.RuntimeAdmin, %{}, %{})
+      end
+    end
+  end
+
   describe "match_resource/3" do
     setup do
-      %{resources: PaxTest.Admin.__pax__(:resources)}
+      %{entries: PaxTest.Admin.__pax__(:menu)}
     end
 
-    test "matches by name or path, with or without a section", %{resources: resources} do
-      assert %Resource{name: :books, section: nil} = Admin.match_resource(resources, nil, :books)
-      assert %Resource{name: :books, section: nil} = Admin.match_resource(resources, nil, "books")
-      assert %Resource{label: "More Books"} = Admin.match_resource(resources, :misc, :books)
-      assert %Resource{label: "More Books"} = Admin.match_resource(resources, "misc", "books")
+    test "matches by name or path, with or without a section", %{entries: entries} do
+      assert %Resource{name: :books, section: nil} = Admin.match_resource(entries, nil, :books)
+      assert %Resource{name: :books, section: nil} = Admin.match_resource(entries, nil, "books")
+      assert %Resource{label: "More Books"} = Admin.match_resource(entries, :misc, :books)
+      assert %Resource{label: "More Books"} = Admin.match_resource(entries, "misc", "books")
     end
 
-    test "returns nil when there is no match", %{resources: resources} do
-      assert Admin.match_resource(resources, nil, :authors) == nil
-      assert Admin.match_resource(resources, "library", "books") == nil
+    test "returns nil when there is no match", %{entries: entries} do
+      assert Admin.match_resource(entries, nil, :authors) == nil
+      assert Admin.match_resource(entries, "library", "books") == nil
+    end
+
+    test "never matches a link" do
+      entries = PaxTest.NavigationAdmin.__pax__(:menu)
+
+      assert Admin.match_resource(entries, nil, :site) == nil
+      assert Admin.match_resource(entries, "tools", "mailbox") == nil
+      assert %Resource{name: :authors} = Admin.match_resource(entries, "tools", "authors")
     end
   end
 
@@ -418,7 +677,7 @@ defmodule Pax.AdminTest do
     end
 
     test "resource paths with a section" do
-      [_, resource | _] = PaxTest.Admin.__pax__(:resources)
+      [_, resource | _] = PaxTest.Admin.__pax__(:menu)
 
       assert Admin.resource_index_path(PaxTest.Admin, :library, :authors) == "/admin/library/r/authors"
       assert Admin.resource_new_path(PaxTest.Admin, resource.section, resource) == "/admin/library/r/authors/new"

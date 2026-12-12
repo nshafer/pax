@@ -24,14 +24,12 @@ defmodule Pax.Admin.Dashboard.Live do
   end
 
   def mount(admin_mod, params, session, socket) do
-    resources = Pax.Admin.resources_for(admin_mod, params, session, socket)
-
     socket =
       socket
       |> assign(page_title: "Dashboard")
       |> assign_admin(admin_mod: admin_mod)
       |> assign_admin(active: :dashboard)
-      |> assign_admin(resources: resources)
+      |> Pax.Admin.assign_menus(admin_mod, params, session)
       |> Pax.Admin.assign_config(admin_mod, params, session)
 
     {:ok, socket}

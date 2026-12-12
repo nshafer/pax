@@ -27,14 +27,17 @@ defmodule Pax.Admin.Resource.Live do
   # Pax.Interface callbacks
 
   def pax_init(admin_mod, params, session, socket) do
-    resources = Pax.Admin.resources_for(admin_mod, params, session, socket)
-    resource = get_resource(resources, params)
-
     socket =
       socket
       |> assign_admin(admin_mod: admin_mod)
       |> assign_admin(active: :resource)
-      |> assign_admin(resources: resources)
+      |> Pax.Admin.assign_menus(admin_mod, params, session)
+
+    %{menu: menu, navigation: navigation} = socket.assigns.pax_admin
+    resource = get_resource(menu ++ navigation, params)
+
+    socket =
+      socket
       |> assign_admin(resource: resource)
       |> Pax.Admin.assign_config(admin_mod, params, session)
 
@@ -81,11 +84,12 @@ defmodule Pax.Admin.Resource.Live do
     end
   end
 
-  defp get_resource(resources, params) do
+  # A resource's path is the same whether it is in the menu or the navigation, so it is found in either.
+  defp get_resource(entries, params) do
     section = Map.get(params, "section")
     resource = Map.get(params, "resource")
 
-    case Pax.Admin.match_resource(resources, section, resource) do
+    case Pax.Admin.match_resource(entries, section, resource) do
       nil -> raise Pax.Admin.ResourceNotFoundError.exception(section: section, resource: resource)
       %{} = resource -> resource
     end

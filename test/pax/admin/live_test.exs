@@ -66,14 +66,14 @@ defmodule Pax.Admin.LiveTest do
 
     test "resolves a title function when the page mounts", %{conn: conn} do
       Owner.put(:runtime_admin_config, fn _params, _session, _socket ->
-        [title: fn socket -> "Runtime Admin with #{length(socket.assigns.pax_admin.resources)} resources" end]
+        [title: fn socket -> "Runtime Admin with #{length(socket.assigns.pax_admin.menu)} menu entries" end]
       end)
 
       conn
       |> visit("/runtime-admin")
-      |> assert_has(".admin-title", text: "Runtime Admin with 3 resources")
+      |> assert_has(".admin-title", text: "Runtime Admin with 3 menu entries")
       |> visit("/runtime-admin/r/books")
-      |> assert_has(".admin-title", text: "Runtime Admin with 3 resources")
+      |> assert_has(".admin-title", text: "Runtime Admin with 3 menu entries")
     end
 
     test "uses the default title and a custom dashboard", %{conn: conn} do
@@ -267,6 +267,63 @@ defmodule Pax.Admin.LiveTest do
       assert_received {Repo, :one!, [query]}
       assert inspect(query) =~ ~s(m0.org_id == ^"1")
       assert inspect(query) =~ ~s(m0.user_id == ^"2")
+    end
+  end
+
+  describe "menu and navigation" do
+    test "render links in the menu, and the navigation in the header", %{conn: conn} do
+      session =
+        conn
+        |> visit("/navigation-admin")
+        |> assert_has(".admin-header nav.admin-navigation a[href='/sign-out'][data-method=delete]", text: "Sign out")
+        |> assert_has(".admin-header a[href='/sign-out'][data-confirm='Sign out?']")
+        |> refute_has(".admin-menu a", text: "Sign out")
+        |> refute_has(".admin-navigation-toggle")
+
+      assert texts(html(session), ".admin-menu > a") == ["Dashboard", "Public site", "Books"]
+      assert attr(html(session), ".admin-menu > a", "href") == ["/navigation-admin", "/", "/navigation-admin/r/books"]
+      assert texts(html(session), "#admin_menu_section_tools a") == ["Mailbox", "Authors"]
+      assert attr(html(session), "#admin_menu_section_tools a[target=_blank]", "href") == ["https://mail.example.com"]
+
+      assert texts(html(session), ".admin-navigation-entries a") == ["Members", "Help", "Sign out"]
+      assert [_csrf] = attr(html(session), "a[href='/sign-out']", "data-csrf")
+    end
+
+    test "route a resource in the navigation, and mark it active there", %{conn: conn} do
+      Repo.stub(:aggregate, fn _query, :count -> 0 end)
+      Repo.stub(:all, fn _query -> [] end)
+
+      conn
+      |> visit("/navigation-admin")
+      |> click_link(".admin-navigation a", "Members")
+      |> assert_path("/navigation-admin/r/members")
+      |> assert_has(".admin-breadcrumbs", text: "Dashboard ❯ Members")
+      |> assert_has(".admin-navigation a.admin-navigation-link.active", text: "Members")
+      |> refute_has(".admin-menu a.active")
+    end
+
+    test "renders no navigation for an admin without one", %{conn: conn} do
+      conn
+      |> visit("/admin")
+      |> refute_has(".admin-navigation")
+    end
+
+    test "come from the runtime menu/3 and navigation/3 callbacks", %{conn: conn} do
+      Owner.put(:runtime_admin_menu, fn _params, _session, _socket ->
+        [books: %{resource: PaxTest.Admin.BookResource}, site: %{link: "/", label: "Public site"}]
+      end)
+
+      Owner.put(:runtime_admin_navigation, fn _params, _session, _socket ->
+        [sign_out: %{link: "/sign-out", label: "Sign out", method: :delete}]
+      end)
+
+      session =
+        conn
+        |> visit("/runtime-admin")
+        |> assert_has(".admin-navigation.collapsed button.admin-navigation-toggle[aria-expanded=false]")
+        |> assert_has(".admin-navigation-entries a[href='/sign-out'][data-method=delete]", text: "Sign out")
+
+      assert texts(html(session), ".admin-menu > a") == ["Dashboard", "Books", "Public site"]
     end
   end
 end

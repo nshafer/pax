@@ -48,6 +48,7 @@ defmodule PaxTest.Router do
 
     pax_admin "/admin", PaxTest.Admin
     pax_admin "/runtime-admin", PaxTest.RuntimeAdmin
+    pax_admin "/navigation-admin", PaxTest.NavigationAdmin
 
     scope "/nested" do
       pax_admin "/custom", PaxTest.CustomAdmin, as: :custom, on_mount: PaxTest.CustomAdmin.Hook

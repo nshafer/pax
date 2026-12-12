@@ -1,35 +1,41 @@
 defmodule PaxTest.Admin do
-  @moduledoc "An admin defined with the `Pax.Admin` macros."
+  @moduledoc "An admin defined with the `Pax.Admin` macros, with a menu and no navigation."
   use Pax.Admin, router: PaxTest.Router
 
   config title: "Test Admin"
 
-  resource :books, PaxTest.Admin.BookResource
+  menu do
+    resource :books, PaxTest.Admin.BookResource
 
-  section :library, label: "The Library" do
-    resource :authors, PaxTest.Admin.AuthorResource
-    resource :memberships, PaxTest.Admin.MembershipResource, label: "Members"
-  end
+    section :library, label: "The Library" do
+      resource :authors, PaxTest.Admin.AuthorResource
+      resource :memberships, PaxTest.Admin.MembershipResource, label: "Members"
+    end
 
-  section :misc do
-    resource :books, PaxTest.Admin.BookResource, label: "More Books"
-    resource :custom_render, PaxTest.Admin.CustomRenderResource
+    section :misc do
+      resource :books, PaxTest.Admin.BookResource, label: "More Books"
+      resource :custom_render, PaxTest.Admin.CustomRenderResource
+    end
   end
 end
 
 defmodule PaxTest.RuntimeAdmin do
-  @moduledoc "An admin defined with the runtime `config/3` and `resources/3` callbacks."
+  @moduledoc "An admin defined with the runtime `config/3`, `menu/3` and `navigation/3` callbacks."
   use Pax.Admin, router: PaxTest.Router
 
   def config(params, session, socket) do
     PaxTest.Owner.call(:runtime_admin_config, [params, session, socket], %{title: "Runtime Admin"})
   end
 
-  def resources(params, session, socket) do
-    PaxTest.Owner.call(:runtime_admin_resources, [params, session, socket], default_resources())
+  def menu(params, session, socket) do
+    PaxTest.Owner.call(:runtime_admin_menu, [params, session, socket], default_menu())
   end
 
-  defp default_resources do
+  def navigation(params, session, socket) do
+    PaxTest.Owner.call(:runtime_admin_navigation, [params, session, socket], [])
+  end
+
+  defp default_menu do
     [
       books: %{label: "Runtime Books", resource: PaxTest.Admin.BookResource, extra: "option"},
       library: [
@@ -37,11 +43,34 @@ defmodule PaxTest.RuntimeAdmin do
       ],
       archive: %{
         label: "The Archive",
-        resources: [
+        entries: [
           books: %{resource: PaxTest.Admin.BookResource}
         ]
       }
     ]
+  end
+end
+
+defmodule PaxTest.NavigationAdmin do
+  @moduledoc """
+  An admin with links in its menu, in and out of a section, and a navigation holding a resource and links.
+  """
+  use Pax.Admin, router: PaxTest.Router
+
+  menu do
+    link :site, "Public site", "/"
+    resource :books, PaxTest.Admin.BookResource
+
+    section :tools do
+      link :mailbox, "Mailbox", "https://mail.example.com", target: "_blank", icon: "fa-solid fa-envelope"
+      resource :authors, PaxTest.Admin.AuthorResource
+    end
+  end
+
+  navigation expand: true do
+    resource :members, PaxTest.Admin.MembershipResource
+    link :help, "Help", "https://help.example.com", target: "_blank", icon: "fa-solid fa-circle-question"
+    link :sign_out, "Sign out", "/sign-out", method: :delete, confirm: "Sign out?"
   end
 end
 
@@ -52,7 +81,9 @@ defmodule PaxTest.CustomAdmin do
   use Pax.Admin, router: PaxTest.Router
   use Phoenix.Component
 
-  resource :authors, PaxTest.Admin.AuthorResource
+  menu do
+    resource :authors, PaxTest.Admin.AuthorResource
+  end
 
   def render_dashboard(assigns) do
     ~H"""

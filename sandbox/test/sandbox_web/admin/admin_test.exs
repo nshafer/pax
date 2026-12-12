@@ -20,6 +20,26 @@ defmodule SandboxWeb.AdminTest do
       |> assert_path(~p"/admin/r/labels")
     end
 
+    test "has links beside the resources", %{conn: conn} do
+      conn
+      |> visit(~p"/admin")
+      |> assert_has(".admin-menu > a[href='/']", text: "Public site")
+      |> assert_has("#admin_menu_section_ash a[href='https://hexdocs.pm/ash'][target=_blank]", text: "Ash docs")
+      |> click_link(".admin-menu > a[href='/']", "Public site")
+      |> assert_path(~p"/")
+    end
+
+    test "signs out from the navigation with a DELETE", %{conn: conn} do
+      conn
+      |> visit(~p"/admin/r/labels")
+      |> assert_has(".admin-navigation a[href='/sign-out'][data-method=delete][data-csrf]", text: "Sign out")
+      |> assert_has(".admin-navigation a[data-confirm='Sign out of the sandbox?']")
+      |> refute_has(".admin-menu a", text: "Sign out")
+      |> click_link(".admin-navigation a", "Sign out")
+      |> assert_path(~p"/")
+      |> assert_has("#flash-info", text: "Signed out.")
+    end
+
     test "is linked from the app", %{conn: conn} do
       conn
       |> visit(~p"/")

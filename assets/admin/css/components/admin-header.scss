@@ -3,6 +3,73 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    overflow: hidden;
+    gap: 1em;
     padding: .5em 1em;
+}
+
+.admin-header-section {
+    min-width: 0;
+}
+
+/* The navigation: a menu button that opens its entries as a list below it, or with `expand: true`, the entries in a row. */
+.admin-navigation {
+    position: relative;
+}
+
+.admin-navigation-entries {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+}
+
+.admin-navigation-link {
+    white-space: nowrap;
+
+    &.active {
+        font-weight: bold;
+    }
+}
+
+.admin-navigation-link-icon {
+    margin-right: 0.35em;
+}
+
+.admin-navigation-toggle {
+    padding: 0.25em 0.5em;
+    border-radius: var(--radius);
+    color: var(--link-primary);
+
+    &:hover {
+        color: var(--link-primary-hover);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--link-primary-hover);
+    }
+}
+
+.admin-navigation.collapsed {
+    .admin-navigation-entries {
+        display: none;
+        position: absolute;
+        top: calc(100% + 0.5em);
+        right: 0;
+        z-index: 10;
+        min-width: 12em;
+        flex-flow: column nowrap;
+        align-items: stretch;
+        gap: 0;
+        padding: 0.5em 0;
+        border-radius: var(--radius);
+        background-color: var(--bg-primary-2);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    &.open .admin-navigation-entries {
+        display: flex;
+    }
+
+    .admin-navigation-link {
+        padding: 0.4em 1em;
+    }
 }

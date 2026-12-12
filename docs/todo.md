@@ -103,7 +103,7 @@
 - [x] `use Pax.Admin` macros to create base admin Index/Detail modules with all settings
     - [x] `section :name, "Label" do` to create sections of resources.
     - [x] `resource :users, "Users", UserAdmin` to list all admins to include
-    - [ ] `link :name, ~p"/somewhere/"` for random links
+    - [x] `link :name, "Label", "/somewhere"` for random links, in the `menu` or the `navigation`
 - [x] `pax_admin "/admin", MyAppWeb.Admin` macro for route injection
 - [x] Admin interface with sidebar menu
 - [ ] Flashes

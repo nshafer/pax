@@ -158,17 +158,12 @@ defmodule Pax.Admin.Components do
         Dashboard
       </.admin_menu_link>
 
-      <%= for entry <- resource_tree(@pax_admin.resources) do %>
-        <%= if entry.section do %>
-          <.admin_menu_section pax_admin={@pax_admin} section={entry.section} resources={entry.resources} />
+      <%= for group <- menu_tree(@pax_admin.menu) do %>
+        <%= if group.section do %>
+          <.admin_menu_section pax_admin={@pax_admin} section={group.section} entries={group.entries} />
         <% else %>
-          <%= for resource <- entry.resources do %>
-            <.admin_menu_link
-              navigate={Pax.Admin.resource_index_path(@pax_admin.admin_mod, resource.section, resource)}
-              active={resource == @pax_admin.resource}
-            >
-              {truncate(resource.label, 35)}
-            </.admin_menu_link>
+          <%= for entry <- group.entries do %>
+            <.admin_menu_entry pax_admin={@pax_admin} entry={entry} />
           <% end %>
         <% end %>
       <% end %>
@@ -178,7 +173,7 @@ defmodule Pax.Admin.Components do
 
   attr :pax_admin, Pax.Admin, required: true
   attr :section, Pax.Admin.Section, default: nil
-  attr :resources, :list, default: []
+  attr :entries, :list, default: []
 
   def admin_menu_section(assigns) do
     active = assigns.pax_admin.resource && assigns.section == assigns.pax_admin.resource.section
@@ -197,18 +192,43 @@ defmodule Pax.Admin.Components do
       </div>
       <div class="admin-menu-section-body">
         <div class="admin-menu-section-contents">
-          <%= for resource <- @resources do %>
-            <.admin_menu_link
-              navigate={Pax.Admin.resource_index_path(@pax_admin.admin_mod, resource.section, resource)}
-              active={resource == @pax_admin.resource}
-              indented={true}
-            >
-              {truncate(resource.label, 35)}
-            </.admin_menu_link>
+          <%= for entry <- @entries do %>
+            <.admin_menu_entry pax_admin={@pax_admin} entry={entry} indented={true} />
           <% end %>
         </div>
       </div>
     </div>
+    """
+  end
+
+  attr :pax_admin, Pax.Admin, required: true
+  attr :entry, :any, required: true, doc: "A `Pax.Admin.Resource` or a `Pax.Admin.Link`."
+  attr :indented, :boolean, default: false
+
+  def admin_menu_entry(%{entry: %Pax.Admin.Link{}} = assigns) do
+    ~H"""
+    <.admin_menu_link
+      href={@entry.to}
+      method={Atom.to_string(@entry.method)}
+      target={@entry.target}
+      data-confirm={@entry.confirm}
+      indented={@indented}
+    >
+      <i :if={@entry.icon} class={["admin-menu-link-icon", @entry.icon]}></i>
+      {truncate(@entry.label, 35)}
+    </.admin_menu_link>
+    """
+  end
+
+  def admin_menu_entry(assigns) do
+    ~H"""
+    <.admin_menu_link
+      navigate={Pax.Admin.resource_index_path(@pax_admin.admin_mod, @entry.section, @entry)}
+      active={@entry == @pax_admin.resource}
+      indented={@indented}
+    >
+      {truncate(@entry.label, 35)}
+    </.admin_menu_link>
     """
   end
 
@@ -231,20 +251,90 @@ defmodule Pax.Admin.Components do
     """
   end
 
-  # Transform a list of resources into a list of sections, each with a list of resources
-  defp resource_tree(resources) do
-    Enum.reduce(resources, {[], nil}, fn
-      resource, {[], nil} ->
-        {[%{section: resource.section, resources: [resource]}], resource.section}
+  @doc """
+  Renders the admin's navigation, for the header. By default it renders a menu button that opens the list
+  of entries. With `expand: true` it renders the entries themselves.
+  """
+  attr :pax_admin, Pax.Admin, required: true
 
-      %{section: current_section} = resource, {[curr | rest], current_section} ->
-        {[%{curr | resources: [resource | curr.resources]} | rest], current_section}
+  def admin_navigation(assigns) do
+    ~H"""
+    <nav
+      id="admin-navigation"
+      class={["admin-navigation", !@pax_admin.navigation_opts[:expand] && "collapsed"]}
+      phx-click-away={close_navigation()}
+    >
+      <button
+        :if={!@pax_admin.navigation_opts[:expand]}
+        type="button"
+        class="admin-navigation-toggle"
+        aria-label="Navigation"
+        aria-haspopup="true"
+        aria-expanded="false"
+        aria-controls="admin-navigation-entries"
+        phx-click={
+          JS.toggle_class("open", to: "#admin-navigation")
+          |> JS.toggle_attribute({"aria-expanded", "true", "false"})
+        }
+      >
+        <i class="fa-solid fa-bars"></i>
+      </button>
+      <div id="admin-navigation-entries" class="admin-navigation-entries">
+        <.admin_navigation_entry :for={entry <- @pax_admin.navigation} pax_admin={@pax_admin} entry={entry} />
+      </div>
+    </nav>
+    """
+  end
 
-      resource, {acc, _current_section} ->
-        {[%{section: resource.section, resources: [resource]} | acc], resource.section}
+  defp close_navigation do
+    JS.remove_class("open", to: "#admin-navigation")
+    |> JS.set_attribute({"aria-expanded", "false"}, to: "#admin-navigation .admin-navigation-toggle")
+  end
+
+  attr :pax_admin, Pax.Admin, required: true
+  attr :entry, :any, required: true, doc: "A `Pax.Admin.Resource` or a `Pax.Admin.Link`."
+
+  def admin_navigation_entry(%{entry: %Pax.Admin.Link{}} = assigns) do
+    ~H"""
+    <.link
+      class="admin-navigation-link"
+      href={@entry.to}
+      method={Atom.to_string(@entry.method)}
+      target={@entry.target}
+      data-confirm={@entry.confirm}
+    >
+      <i :if={@entry.icon} class={["admin-navigation-link-icon", @entry.icon]}></i>
+      {truncate(@entry.label, 35)}
+    </.link>
+    """
+  end
+
+  def admin_navigation_entry(assigns) do
+    ~H"""
+    <.link
+      class={["admin-navigation-link", @entry == @pax_admin.resource && "active"]}
+      navigate={Pax.Admin.resource_index_path(@pax_admin.admin_mod, @entry.section, @entry)}
+    >
+      {truncate(@entry.label, 35)}
+    </.link>
+    """
+  end
+
+  # Groups the menu's entries into runs by section, in order: a run of entries outside any section, then a section's
+  # entries, and so on.
+  defp menu_tree(entries) do
+    Enum.reduce(entries, {[], nil}, fn
+      entry, {[], nil} ->
+        {[%{section: entry.section, entries: [entry]}], entry.section}
+
+      %{section: current_section} = entry, {[curr | rest], current_section} ->
+        {[%{curr | entries: [entry | curr.entries]} | rest], current_section}
+
+      entry, {acc, _current_section} ->
+        {[%{section: entry.section, entries: [entry]} | acc], entry.section}
     end)
     |> elem(0)
-    |> Enum.map(fn %{resources: resources} = entry -> %{entry | resources: Enum.reverse(resources)} end)
+    |> Enum.map(fn %{entries: entries} = group -> %{group | entries: Enum.reverse(entries)} end)
     |> Enum.reverse()
   end
 end

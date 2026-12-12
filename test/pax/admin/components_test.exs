@@ -6,13 +6,13 @@ defmodule Pax.Admin.ComponentsTest do
 
   import Pax.Admin.Components
 
-  @resources PaxTest.Admin.__pax__(:resources)
-  @books Enum.at(@resources, 0)
-  @authors Enum.at(@resources, 1)
+  @menu PaxTest.Admin.__pax__(:menu)
+  @books Enum.at(@menu, 0)
+  @authors Enum.at(@menu, 1)
 
   defp admin(opts \\ []) do
     struct!(
-      %Pax.Admin{admin_mod: PaxTest.Admin, config: %{}, resources: @resources, active: :dashboard},
+      %Pax.Admin{admin_mod: PaxTest.Admin, config: %{}, menu: @menu, active: :dashboard},
       opts
     )
   end
@@ -152,7 +152,7 @@ defmodule Pax.Admin.ComponentsTest do
         %Pax.Admin.Resource{name: :c, path: "c", label: "C", section: nil, mod: nil, opts: []}
       ]
 
-      html = menu(admin(resources: resources))
+      html = menu(admin(menu: resources))
 
       assert classes(html, ".admin-menu > *") == [
                "admin-menu-link active admin-menu-link-dashboard",
@@ -194,9 +194,109 @@ defmodule Pax.Admin.ComponentsTest do
         opts: []
       }
 
-      html = menu(admin(resources: [resource]))
+      html = menu(admin(menu: [resource]))
 
       assert texts(html, ".admin-menu > a") |> List.last() == String.duplicate("a", 34) <> "…"
+    end
+  end
+
+  describe "admin_menu/1 with links" do
+    test "renders links in order with the resources, in and out of sections" do
+      menu = [
+        Pax.Admin.Link.new!(:site, "Public site", "/", [], nil),
+        @authors,
+        Pax.Admin.Link.new!(:catalog, "Catalog", "https://catalog.example.com", [target: "_blank"], @authors.section)
+      ]
+
+      html = menu(admin(menu: menu))
+
+      assert texts(html, ".admin-menu > a") == ["Dashboard", "Public site"]
+      assert attr(html, ".admin-menu > a", "href") == ["/admin", "/"]
+      assert texts(html, "#admin_menu_section_library a") == ["Authors", "Catalog"]
+
+      assert attr(html, "#admin_menu_section_library a[target=_blank]", "href") == ["https://catalog.example.com"]
+      assert classes(html, "a[target=_blank]") == ["admin-menu-link indented"]
+    end
+
+    test "renders a plain link for :get, without navigation or a method" do
+      html = menu(admin(menu: [Pax.Admin.Link.new!(:site, "Site", "/", [], nil)]))
+
+      assert attr(html, "a[href='/']", "data-method") == []
+      assert attr(html, "a[href='/']", "data-phx-link") == []
+    end
+
+    test "renders other methods with the CSRF token, a confirm and an icon" do
+      opts = [method: :post, confirm: "Sure?", icon: "fa-solid fa-trash"]
+      html = menu(admin(menu: [Pax.Admin.Link.new!(:purge, "Purge", "/purge", opts, nil)]))
+
+      assert attr(html, "a[href='/purge']", "data-method") == ["post"]
+      assert attr(html, "a[href='/purge']", "data-to") == ["/purge"]
+      assert [csrf] = attr(html, "a[href='/purge']", "data-csrf")
+      assert csrf != ""
+      assert attr(html, "a[href='/purge']", "data-confirm") == ["Sure?"]
+      assert classes(html, "a[href='/purge'] i") == ["admin-menu-link-icon fa-solid fa-trash"]
+      assert texts(html, "a[href='/purge']") == ["Purge"]
+    end
+  end
+
+  describe "admin_navigation/1" do
+    @navigation [
+      %Pax.Admin.Resource{name: :members, path: "members", label: "Members", section: nil, mod: nil, opts: []},
+      Pax.Admin.Link.new!(:help, "Help", "https://help.example.com", [target: "_blank", icon: "fa-solid fa-book"], nil),
+      Pax.Admin.Link.new!(:sign_out, "Sign out", "/sign-out", [method: :delete], nil)
+    ]
+
+    defp navigation(pax_admin) do
+      assigns = %{pax_admin: pax_admin}
+
+      ~H"""
+      <.admin_navigation pax_admin={@pax_admin} />
+      """
+    end
+
+    test "renders resources and links in order" do
+      html = navigation(admin(navigation: @navigation, navigation_opts: [expand: true]))
+
+      assert texts(html, ".admin-navigation-entries a.admin-navigation-link") == ["Members", "Help", "Sign out"]
+
+      assert attr(html, ".admin-navigation-entries a", "href") == [
+               "/admin/r/members",
+               "https://help.example.com",
+               "/sign-out"
+             ]
+
+      assert attr(html, "a[href='/admin/r/members']", "data-phx-link") == ["redirect"]
+      assert attr(html, "a[href='https://help.example.com']", "target") == ["_blank"]
+      assert classes(html, "a[target=_blank] i") == ["admin-navigation-link-icon fa-solid fa-book"]
+      assert attr(html, "a[href='/sign-out']", "data-method") == ["delete"]
+      assert [_csrf] = attr(html, "a[href='/sign-out']", "data-csrf")
+    end
+
+    test "marks the active resource" do
+      [members | _] = @navigation
+      html = navigation(admin(navigation: @navigation, navigation_opts: [expand: true], resource: members))
+
+      assert classes(html, "a[href='/admin/r/members']") == ["admin-navigation-link active"]
+    end
+
+    test "shows the entries without a menu button when it expands" do
+      html = navigation(admin(navigation: @navigation, navigation_opts: [expand: true]))
+
+      assert classes(html, "nav") == ["admin-navigation"]
+      assert attr(html, "button.admin-navigation-toggle", "aria-expanded") == []
+    end
+
+    test "renders a menu button that toggles the entries by default" do
+      html = navigation(admin(navigation: @navigation, navigation_opts: [expand: false]))
+
+      assert classes(html, "nav") == ["admin-navigation collapsed"]
+      assert attr(html, "button.admin-navigation-toggle", "aria-expanded") == ["false"]
+      assert attr(html, "button.admin-navigation-toggle", "aria-controls") == ["admin-navigation-entries"]
+      assert [toggle] = attr(html, "button.admin-navigation-toggle", "phx-click")
+      assert toggle =~ "toggle_class"
+      assert [close] = attr(html, "nav", "phx-click-away")
+      assert close =~ "remove_class"
+      assert texts(html, ".admin-navigation-entries a") == ["Members", "Help", "Sign out"]
     end
   end
 
